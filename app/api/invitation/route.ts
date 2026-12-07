@@ -6,6 +6,7 @@ import { creationSchema } from "@/lib/validation";
 import { categoryExists, getCategoryFields } from "@/lib/categories/utils";
 import { createDefaultConfig } from "@/lib/config/createDefaultConfig";
 import { isAdminUser } from "@/lib/auth/isAdmin";
+import { getInviteLikesCount } from "@/lib/rsvp/parseRsvpDetails";
 
 interface NormalizedPayload {
   id: string;
@@ -202,19 +203,34 @@ export async function GET() {
       });
     }
 
-    const payload = invites.map(i => ({
-      ...i,
-      acceptedCount: rsvpStatsMap[i.id]?.accepted || 0,
-      declinedCount: rsvpStatsMap[i.id]?.declined || 0,
-      pendingCount: 0,
-      guestCount: rsvpStatsMap[i.id]?.guestCount || 0,
-      viewsCount: viewsCountMap[i.id] || 0,
-      ...(isAdmin ? {
-        ratingCount: feedbacksStatsMap[i.id]?.totalRatings || 0,
-        avgRating: feedbacksStatsMap[i.id]?.avgRating || 0,
-        feedbacks: feedbacksStatsMap[i.id]?.feedbacks || []
-      } : {})
-    }));
+    const payload = invites.map(i => {
+      const stats = rsvpStatsMap[i.id] || { accepted: 0, declined: 0, guestCount: 0 };
+      if (stats.accepted === 0 && stats.declined === 0 && Array.isArray(i.config?._rsvps)) {
+        i.config._rsvps.forEach((r: any) => {
+          if (r?.attending !== false) {
+            stats.accepted += 1;
+            stats.guestCount += Number(r?.guest_count ?? r?.guestCount ?? 1) || 1;
+          } else {
+            stats.declined += 1;
+          }
+        });
+      }
+
+      return {
+        ...i,
+        acceptedCount: stats.accepted,
+        declinedCount: stats.declined,
+        pendingCount: 0,
+        guestCount: stats.guestCount,
+        viewsCount: viewsCountMap[i.id] || 0,
+        likesCount: getInviteLikesCount(i.config),
+        ...(isAdmin ? {
+          ratingCount: feedbacksStatsMap[i.id]?.totalRatings || 0,
+          avgRating: feedbacksStatsMap[i.id]?.avgRating || 0,
+          feedbacks: feedbacksStatsMap[i.id]?.feedbacks || []
+        } : {})
+      };
+    });
 
     return NextResponse.json(payload);
   } catch (error) {
@@ -278,7 +294,9 @@ export async function POST(request: Request) {
       const effectiveTheme = themeId || "royal-temple";
       let config: any;
 
-      if (effectiveTheme === "rose-mandap") {
+      if (effectiveTheme === "blush-bliss") {
+        config = createDefaultConfig("wedding", "blush-bliss").config;
+      } else if (effectiveTheme === "rose-mandap") {
         config = createDefaultConfig("wedding", "rose-mandap").config;
       } else if (effectiveTheme === "pelli-pandiri") {
         config = createDefaultConfig("wedding", "pelli-pandiri").config;
@@ -293,25 +311,48 @@ export async function POST(request: Request) {
       const isPlaceholderGroom = !groom || groom.toLowerCase() === "host" || groom.toLowerCase() === "groom name";
       const isPlaceholderBride = !bride || bride.toLowerCase() === "guest" || bride.toLowerCase() === "bride name";
 
-      if (config.couple) {
-        if (!isPlaceholderGroom) config.couple.groom.name = groom;
-        if (!isPlaceholderBride) config.couple.bride.name = bride;
-        if (primarySide) config.couple.primarySide = primarySide;
-      }
-      if (primarySide) config.primarySide = primarySide;
-      if (config.groom && !isPlaceholderGroom) config.groom.name = groom;
-      if (config.bride && !isPlaceholderBride) config.bride.name = bride;
-
-      if (config.hero) {
-        if (surname) {
-          config.hero.surname = surname;
-          config.hero.showSurnameHeading = true;
+      if (effectiveTheme === "blush-bliss") {
+        if (config.couple) {
+          if (!isPlaceholderGroom && config.couple.groom) {
+            config.couple.groom.name = groom;
+            config.couple.groom.firstName = groom.trim().split(/\s+/)[0].toUpperCase();
+          }
+          if (!isPlaceholderBride && config.couple.bride) {
+            config.couple.bride.name = bride;
+            config.couple.bride.firstName = bride.trim().split(/\s+/)[0].toUpperCase();
+          }
+          if (primarySide) config.couple.primarySide = primarySide;
         }
-      }
-      if (config.footer && !isPlaceholderGroom && !isPlaceholderBride) {
-        config.footer.salutation = primarySide === "bride"
-          ? `Bound by Matrimony. ${bride} & ${groom}.`
-          : `Bound by Matrimony. ${groom} & ${bride}.`;
+        if (surname) {
+          if (primarySide === "groom" && config.couple?.groom) {
+            config.couple.groom.surname = surname;
+            config.couple.groom.familyTitle = `The ${surname} Family`;
+          } else if (config.couple?.bride) {
+            config.couple.bride.surname = surname;
+            config.couple.bride.familyTitle = `The ${surname} Family`;
+          }
+        }
+      } else {
+        if (config.couple) {
+          if (!isPlaceholderGroom) config.couple.groom.name = groom;
+          if (!isPlaceholderBride) config.couple.bride.name = bride;
+          if (primarySide) config.couple.primarySide = primarySide;
+        }
+        if (primarySide) config.primarySide = primarySide;
+        if (config.groom && !isPlaceholderGroom) config.groom.name = groom;
+        if (config.bride && !isPlaceholderBride) config.bride.name = bride;
+
+        if (config.hero) {
+          if (surname) {
+            config.hero.surname = surname;
+            config.hero.showSurnameHeading = true;
+          }
+        }
+        if (config.footer && !isPlaceholderGroom && !isPlaceholderBride) {
+          config.footer.salutation = primarySide === "bride"
+            ? `Bound by Matrimony. ${bride} & ${groom}.`
+            : `Bound by Matrimony. ${groom} & ${bride}.`;
+        }
       }
 
       finalConfig = config;

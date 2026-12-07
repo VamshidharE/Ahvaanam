@@ -3,7 +3,8 @@
 import React from "react";
 import { InvitationDataProvider, useInvitationData } from "../../../components/context/InvitationDataContext";
 import { useInvitationTracker } from "@/lib/analytics/useInvitationTracker";
-import { getTemplate, normalizeInvitationData } from "@/lib/template-engine";
+import { normalizeInvitationData } from "@/lib/template-engine/adapter";
+import { resolveDynamicTemplateComponent } from "@/lib/template-engine/dynamicRender";
 
 function TemplateNotFoundFallback({ themeId }: { themeId: string }) {
   if (process.env.NODE_ENV === "development") {
@@ -34,12 +35,19 @@ function TemplateNotFoundFallback({ themeId }: { themeId: string }) {
 function InviteContent({ clientId }: { clientId: string }) {
   const { invitationData, loading } = useInvitationData();
   const hasRecordedRef = React.useRef(false);
-
-  // Initialize advanced engagement analytics tracker
-  useInvitationTracker(clientId);
+  const [isEditorPreview, setIsEditorPreview] = React.useState(false);
 
   React.useEffect(() => {
-    if (loading || !invitationData || hasRecordedRef.current) return;
+    if (typeof window !== "undefined") {
+      setIsEditorPreview(window.location.search.includes("editor=1"));
+    }
+  }, []);
+
+  // Initialize advanced engagement analytics tracker ONLY for non-editor views
+  useInvitationTracker(isEditorPreview ? "" : clientId);
+
+  React.useEffect(() => {
+    if (isEditorPreview || loading || !invitationData || hasRecordedRef.current) return;
 
     // Asynchronous view recording (triggered once per browser session)
     const recordView = async () => {
@@ -97,11 +105,11 @@ function InviteContent({ clientId }: { clientId: string }) {
   const config = isWrapped ? (invitationData as any).config : invitationData;
   const activeTheme = invitationData.themeId || config?.themeId || "";
 
-  // 1. Resolve template from the new Template Engine Registry
-  const templateDefinition = getTemplate(activeTheme);
+  // 1. Resolve lazy per-template renderer without bundling unrelated templates
+  const TemplateComponent = resolveDynamicTemplateComponent(activeTheme);
 
   // 2. Safe Fallback if template is not yet registered or invalid (Never silently fall back to Rose Mandap)
-  if (!templateDefinition) {
+  if (!TemplateComponent) {
     return <TemplateNotFoundFallback themeId={activeTheme} />;
   }
 
@@ -109,11 +117,11 @@ function InviteContent({ clientId }: { clientId: string }) {
   const normalizedData = normalizeInvitationData(invitationData, clientId);
 
   // 4. Render the autonomous template component
-  const TemplateComponent = templateDefinition.Component;
   return (
     <TemplateComponent
       data={normalizedData}
       clientId={clientId}
+      isPreview={isEditorPreview}
       invitationData={invitationData}
     />
   );

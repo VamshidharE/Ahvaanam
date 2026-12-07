@@ -39,6 +39,13 @@ export const OFFICIAL_DEMO_DEFINITIONS: Record<string, Omit<DemoShowcaseItem, "i
     description: "A cinematic South Indian wedding invitation inspired by traditional temple architecture, lotus ponds and golden sunset scenery.",
     category: "wedding",
   },
+  "blush-bliss": {
+    slug: "blush-bliss",
+    templateId: "blush-bliss",
+    name: "Blush & Bliss",
+    description: "Romantic, dreamy and contemporary Indian wedding invitation.",
+    category: "wedding",
+  },
 };
 
 export const SUPPORTED_DEMO_SLUGS = Object.keys(OFFICIAL_DEMO_DEFINITIONS);
@@ -49,6 +56,7 @@ const memoryState: Record<string, boolean> = {
   "gopuram": true,
   "rose-mandap": true,
   "lotus-mandap": true,
+  "blush-bliss": true,
 };
 
 /**

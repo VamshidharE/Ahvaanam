@@ -3,11 +3,12 @@
 import React, { useState, useEffect, use } from "react";
 import { 
   Eye, Users, CheckCircle, XCircle, Calendar, 
-  ArrowLeft, AlertCircle, TrendingUp, Sparkles, Loader2, Star, MessageSquare
+  ArrowLeft, AlertCircle, TrendingUp, Sparkles, Loader2, Star, MessageSquare, Heart, Download, Phone
 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { isAdminUser } from "@/lib/auth/isAdmin";
 import AdvancedAnalyticsDashboard from "@/components/admin/AdvancedAnalyticsDashboard";
+import type { NormalizedRsvpEntry } from "@/lib/rsvp/parseRsvpDetails";
 
 interface FeedbackItem {
   id: string;
@@ -21,10 +22,15 @@ interface FeedbackItem {
 interface AnalyticsStats {
   totalViews: number;
   uniqueVisitors: number;
+  totalLikes: number;
   totalRsvps: number;
   acceptedRsvps: number;
   declinedRsvps: number;
   totalGuestsAttending: number;
+  acceptanceRate?: number;
+  rsvpsWithMobile?: number;
+  rsvpsWithBlessings?: number;
+  ceremonyBreakdown?: Array<{ name: string; count: number }>;
   lastViewed: string | null;
   lastRsvp: string | null;
   totalRatings?: number;
@@ -41,6 +47,7 @@ export default function AnalyticsDashboard({ params }: { params: Promise<{ id: s
   
   const [stats, setStats] = useState<AnalyticsStats | null>(null);
   const [chartData, setChartData] = useState<ViewOverTime[]>([]);
+  const [rsvps, setRsvps] = useState<NormalizedRsvpEntry[]>([]);
   const [feedbacks, setFeedbacks] = useState<FeedbackItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +80,7 @@ export default function AnalyticsDashboard({ params }: { params: Promise<{ id: s
 
       setStats(data.statistics);
       setChartData(data.viewsOverTime || []);
+      setRsvps(Array.isArray(data.rsvps) ? data.rsvps : []);
       setFeedbacks(data.feedbacks || []);
       if (typeof data.isAdmin === "boolean") {
         setIsAdmin(data.isAdmin);
@@ -82,6 +90,39 @@ export default function AnalyticsDashboard({ params }: { params: Promise<{ id: s
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleExportRsvpCsv = () => {
+    if (!rsvps || rsvps.length === 0) return;
+    const headers = [
+      "Guest Name",
+      "Mobile Number",
+      "Status",
+      "Guests",
+      "Ceremonies",
+      "Blessings",
+      "Submitted Time",
+    ];
+    const rows = rsvps.map((r) => [
+      `"${(r.guest_name || "Guest").replace(/"/g, '""')}"`,
+      `"${(r.phone || "").replace(/"/g, '""')}"`,
+      `"${r.attending ? "Attending" : "Blessings Sent"}"`,
+      r.attending ? r.guest_count : 0,
+      `"${(r.ceremonies || []).join("; ").replace(/"/g, '""')}"`,
+      `"${(r.blessings || "").replace(/"/g, '""')}"`,
+      `"${new Date(r.created_at).toLocaleString()}"`,
+    ]);
+    const csvContent =
+      "\uFEFF" + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = `${id}-rsvps.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(blobUrl);
   };
 
   const [timeRange, setTimeRange] = useState<"7d" | "14d" | "30d" | "all">("14d");
@@ -202,10 +243,10 @@ export default function AnalyticsDashboard({ params }: { params: Promise<{ id: s
             )}
 
             {/* Stats Dashboard Grid (Client-Facing & Basic Analytics) */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
               
               {/* Total Views */}
-              <div className="bg-white border border-amber-500/10 p-6 rounded-3xl shadow-sm flex items-center gap-4">
+              <div className="bg-white border border-amber-500/10 p-5 rounded-3xl shadow-sm flex items-center gap-4">
                 <div className="p-3 bg-amber-500/5 text-[#C49B27] rounded-2xl border border-amber-500/10">
                   <Eye size={20} />
                 </div>
@@ -216,7 +257,7 @@ export default function AnalyticsDashboard({ params }: { params: Promise<{ id: s
               </div>
 
               {/* Unique Visitors */}
-              <div className="bg-white border border-amber-500/10 p-6 rounded-3xl shadow-sm flex items-center gap-4">
+              <div className="bg-white border border-amber-500/10 p-5 rounded-3xl shadow-sm flex items-center gap-4">
                 <div className="p-3 bg-indigo-500/5 text-indigo-500 rounded-2xl border border-indigo-500/10">
                   <Users size={20} />
                 </div>
@@ -226,8 +267,19 @@ export default function AnalyticsDashboard({ params }: { params: Promise<{ id: s
                 </div>
               </div>
 
+              {/* Total Likes */}
+              <div className="bg-white border border-rose-500/15 p-5 rounded-3xl shadow-sm flex items-center gap-4">
+                <div className="p-3 bg-rose-500/10 text-rose-500 rounded-2xl border border-rose-500/15">
+                  <Heart size={20} />
+                </div>
+                <div>
+                  <span className="text-[9px] uppercase tracking-[1px] font-bold text-slate-400 block mb-0.5">Total Likes</span>
+                  <span className="text-2xl font-bold text-rose-600 font-mono">{stats.totalLikes || 0}</span>
+                </div>
+              </div>
+
               {/* Total RSVPs */}
-              <div className="bg-white border border-amber-500/10 p-6 rounded-3xl shadow-sm flex items-center gap-4">
+              <div className="bg-white border border-amber-500/10 p-5 rounded-3xl shadow-sm flex items-center gap-4">
                 <div className="p-3 bg-sky-500/5 text-sky-500 rounded-2xl border border-sky-500/10">
                   <Users size={20} />
                 </div>
@@ -238,7 +290,7 @@ export default function AnalyticsDashboard({ params }: { params: Promise<{ id: s
               </div>
 
               {/* Attending Guests */}
-              <div className="bg-white border border-amber-500/10 p-6 rounded-3xl shadow-sm flex items-center gap-4">
+              <div className="bg-white border border-amber-500/10 p-5 rounded-3xl shadow-sm flex items-center gap-4 col-span-2 md:col-span-1">
                 <div className="p-3 bg-emerald-500/5 text-emerald-600 rounded-2xl border border-emerald-500/10">
                   <TrendingUp size={20} />
                 </div>
@@ -256,19 +308,35 @@ export default function AnalyticsDashboard({ params }: { params: Promise<{ id: s
               <div className="bg-white border border-amber-500/10 p-6 rounded-3xl shadow-sm flex flex-col justify-between space-y-6">
                 <h3 className="text-xs font-bold uppercase tracking-[1.5px] text-[#241E1C]/60 border-b border-zinc-100 pb-3">Response Breakdown</h3>
                 
-                <div className="space-y-4">
+                <div className="space-y-3.5">
                   <div className="flex justify-between items-center pb-2 border-b border-zinc-100">
                     <span className="text-xs text-slate-500 flex items-center gap-1.5 font-medium">
-                      <CheckCircle size={14} className="text-emerald-500" /> Attending Guests
+                      <CheckCircle size={14} className="text-emerald-500" /> Joyfully Accepting
                     </span>
-                    <span className="text-sm font-bold text-emerald-600 font-mono">{stats.totalGuestsAttending || stats.acceptedRsvps}</span>
+                    <span className="text-sm font-bold text-emerald-600 font-mono">
+                      {stats.acceptedRsvps} ({stats.acceptanceRate ?? 0}%)
+                    </span>
                   </div>
 
                   <div className="flex justify-between items-center pb-2 border-b border-zinc-100">
                     <span className="text-xs text-slate-500 flex items-center gap-1.5 font-medium">
-                      <Users size={14} className="text-sky-500" /> Confirmed Responses
+                      <XCircle size={14} className="text-rose-500" /> Blessings Only
                     </span>
-                    <span className="text-sm font-bold text-sky-600 font-mono">{stats.acceptedRsvps || stats.totalRsvps}</span>
+                    <span className="text-sm font-bold text-rose-600 font-mono">{stats.declinedRsvps}</span>
+                  </div>
+
+                  <div className="flex justify-between items-center pb-2 border-b border-zinc-100">
+                    <span className="text-xs text-slate-500 flex items-center gap-1.5 font-medium">
+                      <Users size={14} className="text-sky-500" /> Attending Guests
+                    </span>
+                    <span className="text-sm font-bold text-sky-600 font-mono">{stats.totalGuestsAttending}</span>
+                  </div>
+
+                  <div className="flex justify-between items-center pb-2 border-b border-zinc-100">
+                    <span className="text-xs text-slate-500 flex items-center gap-1.5 font-medium">
+                      <Phone size={14} className="text-indigo-500" /> Mobile Numbers Shared
+                    </span>
+                    <span className="text-sm font-bold text-indigo-600 font-mono">{stats.rsvpsWithMobile ?? 0}</span>
                   </div>
 
                   <div className="flex justify-between items-center pb-2 border-b border-zinc-100">
@@ -516,6 +584,189 @@ export default function AnalyticsDashboard({ params }: { params: Promise<{ id: s
                   )}
                 </div>
               </div>
+            </div>
+
+            {/* --- CLIENT & ADMIN RSVP ANALYTICS & DETAILS SECTION --- */}
+            <div className="bg-white border border-amber-500/10 p-6 rounded-3xl shadow-sm space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-100 pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="p-3 bg-amber-500/10 text-[#C49B27] rounded-2xl border border-amber-500/20">
+                    <Users size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold uppercase tracking-[1.5px] text-[#241E1C]">
+                      RSVP Analytics &amp; Guest Responses
+                    </h3>
+                    <p className="text-[10px] text-slate-400 font-medium">
+                      Guest attendance, optional mobile contacts, selected celebrations, and blessings
+                    </p>
+                  </div>
+                </div>
+
+                {rsvps.length > 0 && (
+                  <button
+                    onClick={handleExportRsvpCsv}
+                    className="flex items-center gap-1.5 bg-[#C49B27] hover:bg-[#B0871B] text-white px-4 py-2 rounded-xl text-[10px] font-bold uppercase tracking-[1px] transition-all shadow-sm cursor-pointer self-start sm:self-auto"
+                  >
+                    <Download size={12} /> Export RSVP CSV
+                  </button>
+                )}
+              </div>
+
+              {/* RSVP Mini Analytics Summary */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="bg-[#FAF9F6] border border-zinc-200/60 p-4 rounded-2xl">
+                  <span className="text-[9px] uppercase tracking-[1px] font-bold text-slate-400 block mb-1">
+                    Acceptance Rate
+                  </span>
+                  <span className="text-lg font-bold text-emerald-600 font-mono">
+                    {stats.acceptanceRate ?? 0}%
+                  </span>
+                </div>
+                <div className="bg-[#FAF9F6] border border-zinc-200/60 p-4 rounded-2xl">
+                  <span className="text-[9px] uppercase tracking-[1px] font-bold text-slate-400 block mb-1">
+                    Blessings Only
+                  </span>
+                  <span className="text-lg font-bold text-rose-600 font-mono">
+                    {stats.declinedRsvps}
+                  </span>
+                </div>
+                <div className="bg-[#FAF9F6] border border-zinc-200/60 p-4 rounded-2xl">
+                  <span className="text-[9px] uppercase tracking-[1px] font-bold text-slate-400 block mb-1">
+                    Mobiles Shared
+                  </span>
+                  <span className="text-lg font-bold text-indigo-600 font-mono">
+                    {stats.rsvpsWithMobile ?? 0}
+                  </span>
+                </div>
+                <div className="bg-[#FAF9F6] border border-zinc-200/60 p-4 rounded-2xl">
+                  <span className="text-[9px] uppercase tracking-[1px] font-bold text-slate-400 block mb-1">
+                    Blessing Notes
+                  </span>
+                  <span className="text-lg font-bold text-[#C49B27] font-mono">
+                    {stats.rsvpsWithBlessings ?? 0}
+                  </span>
+                </div>
+              </div>
+
+              {/* Ceremony Attendance Distribution */}
+              {stats.ceremonyBreakdown && stats.ceremonyBreakdown.length > 0 && (
+                <div className="bg-[#FAF9F6] border border-zinc-200/60 p-4 rounded-2xl space-y-3">
+                  <span className="text-[9px] uppercase tracking-[1.2px] font-bold text-[#241E1C]/65 block">
+                    Celebrations Attendance Distribution
+                  </span>
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {stats.ceremonyBreakdown.map((c) => {
+                      const pct =
+                        stats.acceptedRsvps > 0
+                          ? Math.min(100, Math.round((c.count / stats.acceptedRsvps) * 100))
+                          : 0;
+                      return (
+                        <div key={c.name} className="bg-white border border-zinc-200/70 p-3 rounded-xl space-y-1.5">
+                          <div className="flex items-center justify-between text-xs font-semibold text-[#241E1C]">
+                            <span className="truncate pr-2">{c.name}</span>
+                            <span className="font-mono text-[11px] text-[#C49B27] shrink-0">
+                              {c.count} ({pct}%)
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-zinc-100 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[#C49B27]"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Guest RSVP Details Table */}
+              {rsvps.length === 0 ? (
+                <div className="py-12 flex flex-col items-center justify-center border border-dashed border-zinc-200 rounded-2xl bg-zinc-50/50 text-center p-6">
+                  <Users size={28} className="text-zinc-300 mb-2" />
+                  <h4 className="text-xs font-bold text-[#241E1C]/60 uppercase tracking-[0.5px]">
+                    No RSVPs Submitted Yet
+                  </h4>
+                  <p className="text-[10px] text-slate-450 mt-1 max-w-[280px]">
+                    Once guests submit the RSVP form on your invitation, their names, optional mobile numbers, selected celebrations, and blessings will appear here.
+                  </p>
+                </div>
+              ) : (
+                <div className="border border-zinc-200/80 rounded-2xl overflow-hidden bg-white shadow-xs overflow-x-auto">
+                  <table className="w-full text-left border-collapse min-w-[740px]">
+                    <thead>
+                      <tr className="bg-[#FAF9F6] border-b border-zinc-200/80 text-[9px] uppercase tracking-[1px] font-bold text-[#241E1C]/65">
+                        <th className="px-4 py-3.5">Guest Name</th>
+                        <th className="px-4 py-3.5">Mobile Number</th>
+                        <th className="px-4 py-3.5 text-center">Status</th>
+                        <th className="px-4 py-3.5">Celebrations</th>
+                        <th className="px-4 py-3.5">Blessings</th>
+                        <th className="px-4 py-3.5">Submitted</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-100 text-xs">
+                      {rsvps.map((r, idx) => (
+                        <tr key={idx} className="hover:bg-zinc-50/60 transition-colors">
+                          <td className="px-4 py-3.5 font-semibold text-[#241E1C]">
+                            {r.guest_name}
+                          </td>
+                          <td className="px-4 py-3.5 font-mono text-[11px] text-slate-600">
+                            {r.phone ? (
+                              r.phone
+                            ) : (
+                              <span className="text-slate-300 italic font-sans">Not shared</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-center">
+                            <span
+                              className={`text-[8.5px] font-bold uppercase tracking-[0.5px] px-2.5 py-0.5 rounded-full border inline-block ${
+                                r.attending
+                                  ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-700"
+                                  : "bg-rose-500/10 border-rose-500/20 text-rose-700"
+                              }`}
+                            >
+                              {r.attending ? "Attending" : "Blessings Sent"}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 max-w-[200px]">
+                            {r.attending && r.ceremonies.length > 0 ? (
+                              <div className="flex flex-wrap gap-1">
+                                {r.ceremonies.map((c) => (
+                                  <span
+                                    key={c}
+                                    className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-800 text-[10px] font-medium"
+                                  >
+                                    {c}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-slate-300 italic">—</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 max-w-[240px] text-slate-600" title={r.blessings || undefined}>
+                            {r.blessings ? (
+                              <span className="line-clamp-2">{r.blessings}</span>
+                            ) : (
+                              <span className="text-slate-300 italic">No blessings written</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-450 font-mono text-[10px] whitespace-nowrap">
+                            {new Date(r.created_at).toLocaleString("en-US", {
+                              month: "short",
+                              day: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
 
             {/* --- GUEST RATINGS & FEEDBACK SECTION (ADMIN ONLY) --- */}

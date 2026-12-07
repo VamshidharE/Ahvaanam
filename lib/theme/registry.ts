@@ -529,6 +529,39 @@ const THEMES: Record<string, ThemeTokens> = {
       blur: "10px",
     },
   },
+  "blush-bliss": {
+    id: "blush-bliss",
+    name: "Blush & Bliss",
+    backgroundImage: "/images/themes/blush-bliss.webp",
+    openingEffect: "envelope-unfold",
+    colors: {
+      background: "#FBF5F2",
+      text: "#2D1D24",
+      accent: "#6B2737",
+      border: "rgba(45, 29, 36, 0.12)",
+      secondaryText: "#785A63",
+      cardBg: "rgba(246, 236, 232, 0.88)",
+    },
+    typography: {
+      fontHeading: "'Cormorant Garamond', Georgia, serif",
+      fontBody: "'Plus Jakarta Sans', -apple-system, sans-serif",
+    },
+    radius: {
+      card: "24px",
+      button: "9999px",
+    },
+    shadows: {
+      card: "0 24px 60px -28px rgba(45, 29, 36, 0.28)",
+      button: "0 12px 30px rgba(107, 39, 55, 0.25)",
+    },
+    gradients: {
+      backdrop: "radial-gradient(ellipse at 50% 42%, rgba(230, 184, 192, 0.28) 0%, transparent 72%)",
+    },
+    glass: {
+      background: "rgba(251, 245, 242, 0.88)",
+      blur: "12px",
+    },
+  },
 };
 
 export function getTheme(id: string): ThemeTokens {

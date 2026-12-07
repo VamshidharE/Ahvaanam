@@ -84,5 +84,17 @@ export const TEMPLATE_REGISTRY: TemplateMetadata[] = [
     tags: ["traditional", "gold", "elegant"],
     supportedLanguages: ["en", "te", "hi"],
     enabled: true
+  },
+  {
+    id: "blush-bliss",
+    name: "Blush & Bliss",
+    category: "wedding",
+    thumbnail: "/images/themes/blush-bliss.webp",
+    premium: true,
+    previewImage: "/images/themes/blush-bliss.webp",
+    description: "Romantic, dreamy and contemporary Indian wedding invitation.",
+    tags: ["romantic", "blush", "contemporary", "editorial", "scroll-stack"],
+    supportedLanguages: ["en", "te", "hi"],
+    enabled: true
   }
 ];

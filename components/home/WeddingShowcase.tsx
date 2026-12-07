@@ -33,6 +33,12 @@ const WEDDING_DESIGNS = [
     title: "Lotus Mandap",
     desc: "A cinematic South Indian wedding invitation inspired by traditional temple architecture, lotus ponds and golden sunset scenery.",
     image: "/images/themes/lotus-mandap.jpg"
+  },
+  {
+    id: "blush-bliss",
+    title: "Blush & Bliss",
+    desc: "Romantic, dreamy and contemporary Indian wedding invitation.",
+    image: "/images/themes/blush-bliss.webp"
   }
 ];
 

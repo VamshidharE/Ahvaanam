@@ -12,6 +12,7 @@ import {
   SectionEngagementItem,
 } from "@/lib/analytics/types";
 import { getManifest } from "@/lib/template-manifests";
+import { getInviteLikesCount } from "@/lib/rsvp/parseRsvpDetails";
 
 export async function GET(
   request: Request,
@@ -316,6 +317,7 @@ export async function GET(
       rsvpOpened: 0,
       rsvpSubmitted: 0,
       shareClicked: 0,
+      likesCount: getInviteLikesCount(invitation.config),
     };
 
     events.forEach((e) => {

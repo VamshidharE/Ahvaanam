@@ -92,6 +92,16 @@ export function getDemoSampleData(slug: string, templateId: string): any {
       };
     }
 
+    case "blush-bliss": {
+      const manifestDefaults = getManifest("blush-bliss")?.defaults;
+      return {
+        ...(manifestDefaults || {}),
+        themeId: "blush-bliss",
+        status: "published",
+        _status: "published",
+      };
+    }
+
     default: {
       const manifestDefaults = getManifest(templateId)?.defaults;
       return {

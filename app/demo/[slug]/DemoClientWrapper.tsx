@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { getTemplate, normalizeInvitationData } from "@/lib/template-engine";
+import { normalizeInvitationData } from "@/lib/template-engine/adapter";
+import { resolveDynamicTemplateComponent } from "@/lib/template-engine/dynamicRender";
 import DemoOverlayBadge from "./DemoOverlayBadge";
 
 interface DemoClientWrapperProps {
@@ -17,9 +18,9 @@ export default function DemoClientWrapper({
   templateName,
   sampleData,
 }: DemoClientWrapperProps) {
-  const templateDefinition = getTemplate(templateId);
+  const TemplateComponent = resolveDynamicTemplateComponent(templateId);
 
-  if (!templateDefinition) {
+  if (!TemplateComponent) {
     return (
       <div className="min-h-screen bg-[#FAF9F6] flex items-center justify-center p-6 text-center font-serif">
         <div className="max-w-md w-full bg-white border border-[#C49B27]/30 rounded-3xl p-8 shadow-xl">
@@ -34,7 +35,6 @@ export default function DemoClientWrapper({
     );
   }
 
-  const TemplateComponent = templateDefinition.Component;
   const normalizedData = normalizeInvitationData(sampleData, `demo-${slug}`);
 
   return (

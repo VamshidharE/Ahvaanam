@@ -5,6 +5,7 @@ import { emeraldPalaceDefinition } from "@/components/templates/emerald-palace";
 import { lotusMandapamDefinition, sacredCourtyardDefinition } from "@/components/templates/lotus-mandapam";
 import { pelliPandiriDefinition } from "@/components/templates/pelli-pandiri";
 import { gopuramDefinition } from "@/components/templates/gopuram";
+import { blushBlissDefinition } from "@/components/templates/blush-bliss";
 
 /**
  * Internal static registry mapping templateId -> TemplateDefinition.
@@ -20,6 +21,7 @@ TEMPLATE_REGISTRY.set("lotus-mandap", { ...lotusMandapamDefinition, id: "lotus-m
 TEMPLATE_REGISTRY.set(sacredCourtyardDefinition.id, sacredCourtyardDefinition);
 TEMPLATE_REGISTRY.set(pelliPandiriDefinition.id, pelliPandiriDefinition);
 TEMPLATE_REGISTRY.set(gopuramDefinition.id, gopuramDefinition);
+TEMPLATE_REGISTRY.set(blushBlissDefinition.id, blushBlissDefinition);
 
 /**
  * Registers a new template definition in the engine.

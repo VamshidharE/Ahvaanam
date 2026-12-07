@@ -56,4 +56,11 @@ export const themes: ThemeMetadata[] = [
     description: "Inspired by temple architecture, brass hanging bells, glowing oil diyas, and warm stone carvings.",
     colorHex: "#58111A",
   },
+  {
+    id: "blush-bliss",
+    name: "Blush & Bliss",
+    tagline: "Romantic Blush & Contemporary Editorial",
+    description: "Romantic, dreamy and contemporary Indian wedding invitation.",
+    colorHex: "#6B2737",
+  },
 ];

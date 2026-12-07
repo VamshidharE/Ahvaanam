@@ -1,6 +1,7 @@
 import { InvitationConfig } from "../../components/types/invitation";
 import weddingConfig from "../defaults/wedding";
 import engagementConfig from "../defaults/engagement";
+import { createBlushBlissDefaults } from "@/components/templates/blush-bliss/defaults";
 import birthdayConfig from "../defaults/birthday";
 import housewarmingConfig from "../defaults/housewarming";
 import retirementConfig from "../defaults/retirement";
@@ -816,6 +817,14 @@ export function createDefaultConfig(categoryId: string, themeId?: string): Invit
       creditText: "Digital Wedding Invitations & Card Services",
       location: "Tirumala Printers, Metpally, Dist. Jagtial, Telangana",
       contact: "+91 8688178323"
+    };
+  }
+
+  if (categoryId.toLowerCase() === "wedding" && themeId === "blush-bliss") {
+    return {
+      category: "wedding",
+      themeId: "blush-bliss",
+      config: createBlushBlissDefaults() as any,
     };
   }
 

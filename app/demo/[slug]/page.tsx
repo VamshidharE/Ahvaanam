@@ -5,8 +5,11 @@ import { getDemoSampleData } from "@/lib/demo/demoData";
 import DemoClientWrapper from "./DemoClientWrapper";
 import { getBaseUrl } from "@/lib/utils/baseUrl";
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+export const revalidate = 60;
+
+export function generateStaticParams() {
+  return SUPPORTED_DEMO_SLUGS.map((slug) => ({ slug }));
+}
 
 export async function generateMetadata({
   params,

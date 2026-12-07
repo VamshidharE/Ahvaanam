@@ -19,7 +19,9 @@ export type AnalyticsEventType =
   | "whatsapp_click"
   | "rsvp_open"
   | "rsvp_submit"
-  | "share_click";
+  | "share_click"
+  | "invite_like"
+  | "invite_unlike";
 
 export interface AnalyticsTrackPayload {
   session_id: string;
@@ -84,7 +86,8 @@ export interface InteractionMetrics {
   rsvpOpened: number;
   rsvpSubmitted: number;
   shareClicked: number;
-  [key: string]: number;
+  likesCount?: number;
+  [key: string]: number | undefined;
 }
 
 export interface DeviceDistribution {

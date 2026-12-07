@@ -1,4 +1,10 @@
 import { TemplateManifest, TemplateSection, TemplateNavigationItem, TemplateFeatures } from "./types";
+import {
+  BLUSH_BLISS_FEATURES,
+  BLUSH_BLISS_NAVIGATION,
+  BLUSH_BLISS_SECTIONS,
+  createBlushBlissManifestDefaults,
+} from "./blushBliss";
 
 // Standard Wedding Sections List
 const WEDDING_SECTIONS: TemplateSection[] = [
@@ -1447,10 +1453,29 @@ const WEDDING_THEMES = [
   { id: "lotus-mandap", name: "Lotus Mandap", desc: "A cinematic South Indian wedding invitation inspired by traditional temple architecture, lotus ponds and golden sunset scenery." },
   { id: "lotus-mandapam", name: "Lotus Mandapam", desc: "A cinematic South Indian wedding invitation inspired by traditional temple architecture, lotus ponds and golden sunset scenery." },
   { id: "sacred-courtyard", name: "The Sacred Courtyard", desc: "A cinematic South Indian wedding invitation inspired by traditional temple architecture, lotus ponds and golden sunset scenery." },
+  { id: "blush-bliss", name: "Blush & Bliss", desc: "Romantic, dreamy and contemporary Indian wedding invitation." },
 ];
 
 export const TEMPLATE_MANIFEST_REGISTRY: TemplateManifest[] = [
   ...WEDDING_THEMES.map((theme) => {
+    if (theme.id === "blush-bliss") {
+      return {
+        id: `manifest_${theme.id}`,
+        templateId: theme.id,
+        category: "wedding",
+        editor: {
+          sections: BLUSH_BLISS_SECTIONS,
+          navigation: BLUSH_BLISS_NAVIGATION,
+          defaultExpanded: ["weddingDetails", "hero", "families", "celebrations"],
+          displayOrder: BLUSH_BLISS_SECTIONS.map((s) => s.id),
+        },
+        features: BLUSH_BLISS_FEATURES,
+        defaults: createBlushBlissManifestDefaults(),
+        version: "1.0.0",
+        description: theme.desc,
+      };
+    }
+
     const isLotusMandapam = theme.id === "lotus-mandap" || theme.id === "lotus-mandapam" || theme.id === "sacred-courtyard" || theme.id === "emerald-palace";
     const isPelliPandiri = theme.id === "pelli-pandiri";
     const isGopuram = theme.id === "gopuram";

@@ -83,7 +83,7 @@ export async function getInvitations(
       id: row.id,
       groom: groomName,
       bride: brideName,
-      date: innerConfig.countdown?.targetDate || innerConfig.date || "",
+      date: innerConfig.weddingDetails?.weddingDate || innerConfig.countdown?.targetDate || innerConfig.date || "",
       theme: json.themeId || innerConfig.themeId || "royal-temple",
       enabled: innerConfig.hero?.enabled ?? true,
       status: row.status || "draft",

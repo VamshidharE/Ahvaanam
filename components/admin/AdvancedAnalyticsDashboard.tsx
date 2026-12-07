@@ -26,6 +26,7 @@ import {
   Layers,
   BarChart3,
   Percent,
+  Heart,
 } from "lucide-react";
 import { AdvancedAnalyticsResponse } from "@/lib/analytics/types";
 
@@ -676,6 +677,20 @@ export default function AdvancedAnalyticsDashboard({
                 {interactions.shareClicked}
               </div>
               <span className="text-[8.5px] text-slate-400">Social share link triggers</span>
+            </div>
+
+            {/* Invitation Likes */}
+            <div className="bg-[#FAF9F6] border border-rose-200/70 p-4 rounded-2xl space-y-2">
+              <div className="flex items-center gap-2 text-rose-500">
+                <Heart size={16} />
+                <span className="text-[10px] font-bold uppercase tracking-[1px] text-slate-500">
+                  Invitation Likes
+                </span>
+              </div>
+              <div className="text-2xl font-bold font-mono text-rose-600">
+                {interactions.likesCount || 0}
+              </div>
+              <span className="text-[8.5px] text-slate-400">Heart button &amp; double-tap likes</span>
             </div>
           </div>
         </div>

@@ -8,6 +8,7 @@ import {
 import { createClient } from "@/utils/supabase/client";
 import { isAdminUser } from "@/lib/auth/isAdmin";
 import DemoShowcaseSection from "./components/DemoShowcaseSection";
+import { computeRsvpAnalytics, normalizeRsvpRow } from "@/lib/rsvp/parseRsvpDetails";
 
 interface ClientProfile {
   id: string;
@@ -24,6 +25,7 @@ interface ClientProfile {
   pendingCount?: number;
   guestCount?: number;
   viewsCount?: number;
+  likesCount?: number;
   ratingCount?: number;
   avgRating?: number;
   feedbacks?: any[];
@@ -283,20 +285,29 @@ export default function ClientDashboard() {
 
   const handleExportCSV = (profileId: string, rsvps: any[]) => {
     if (!rsvps || rsvps.length === 0) return;
-    const headers = ["Guest Name", "Phone", "Status", "Attending Guests", "Message", "Submitted Time"];
-    const rows = rsvps.map(r => {
-      const isVisitorToken = typeof r.phone === "string" && r.phone.startsWith("vt_");
-      const phoneVal = isVisitorToken ? "1-Tap Attendance" : (r.phone || "");
-      const guestNameVal = r.guest_name || "Guest";
-      const guestCountVal = Number(r.guest_count) || 1;
+    const headers = [
+      "Guest Name",
+      "Mobile Number",
+      "Status",
+      "Attending Guests",
+      "Ceremonies",
+      "Blessings",
+      "Submitted Time",
+    ];
+    const rows = rsvps.map((raw) => {
+      const r = normalizeRsvpRow(raw);
+      const phoneVal = r.phone || "";
+      const statusLabel = r.attending ? "Attending" : "Blessings Sent";
+      const ceremoniesVal = r.ceremonies.join("; ");
 
       return [
-        `"${guestNameVal.replace(/"/g, '""')}"`,
+        `"${r.guest_name.replace(/"/g, '""')}"`,
         `"${phoneVal.replace(/"/g, '""')}"`,
-        "Confirmed",
-        guestCountVal,
-        `"${(r.message || '').replace(/"/g, '""')}"`,
-        new Date(r.created_at).toLocaleString()
+        `"${statusLabel}"`,
+        r.attending ? r.guest_count : 0,
+        `"${ceremoniesVal.replace(/"/g, '""')}"`,
+        `"${(r.blessings || "").replace(/"/g, '""')}"`,
+        `"${new Date(r.created_at).toLocaleString()}"`,
       ];
     });
     const csvContent = "\uFEFF" + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
@@ -631,13 +642,16 @@ export default function ClientDashboard() {
                         </p>
                       )}
 
-                      {/* RSVP, Views & Rating Stats on Card */}
+                      {/* RSVP, Views, Likes & Rating Stats on Card */}
                       <div className="flex flex-wrap gap-x-3 gap-y-1.5 mt-3 bg-zinc-50 border border-zinc-200/50 p-2.5 rounded-xl text-[9px] text-[#241E1C]/70 font-semibold font-sans">
                         <div>
                           <span className="text-[#C49B27] font-bold uppercase tracking-[0.5px]">👁 Views:</span> {profile.viewsCount || 0}
                         </div>
                         <div>
-                          <span className="text-slate-550 font-bold uppercase tracking-[0.5px]">📝 RSVPs:</span> {profile.acceptedCount || 0}
+                          <span className="text-rose-600 font-bold uppercase tracking-[0.5px]">♥ Likes:</span> {profile.likesCount || 0}
+                        </div>
+                        <div>
+                          <span className="text-slate-550 font-bold uppercase tracking-[0.5px]">📝 RSVPs:</span> {(profile.acceptedCount || 0) + (profile.declinedCount || 0)}
                         </div>
                         <div>
                           <span className="text-emerald-600 font-bold uppercase tracking-[0.5px]">Attending:</span> {profile.guestCount || profile.acceptedCount || 0}
@@ -945,79 +959,138 @@ export default function ClientDashboard() {
                   </p>
                 </div>
               ) : (
-                <div className="space-y-6">
-                  {/* Local analytics */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="bg-[#FAF9F6] border border-zinc-200/50 p-4 rounded-2xl text-center">
-                      <span className="text-[8px] uppercase tracking-[1px] font-bold text-slate-400 block mb-0.5">Total Responses</span>
-                      <span className="text-base font-bold text-[#241E1C] font-mono">{rsvpsList.length}</span>
-                    </div>
-                    <div className="bg-[#FAF9F6] border border-zinc-200/50 p-4 rounded-2xl text-center">
-                      <span className="text-[8px] uppercase tracking-[1px] font-bold text-slate-400 block mb-0.5">Confirmed Responses</span>
-                      <span className="text-base font-bold text-emerald-600 font-mono">
-                        {rsvpsList.filter(r => r.attending !== false).length}
-                      </span>
-                    </div>
-                    <div className="bg-[#FAF9F6] border border-zinc-200/50 p-4 rounded-2xl text-center">
-                      <span className="text-[8px] uppercase tracking-[1px] font-bold text-slate-400 block mb-0.5">Attending Guests</span>
-                      <span className="text-base font-bold text-[#C49B27] font-mono">
-                        {rsvpsList.reduce((acc, r) => acc + (r.attending !== false ? (Number(r.guest_count) || 1) : 0), 0)}
-                      </span>
-                    </div>
-                  </div>
+                (() => {
+                  const normalizedRsvps = rsvpsList.map(normalizeRsvpRow);
+                  const rsvpSummary = computeRsvpAnalytics(normalizedRsvps);
 
-                  {/* Desktop Table View */}
-                  <div className="border border-zinc-200/80 rounded-2xl overflow-hidden bg-white shadow-sm overflow-x-auto">
-                    <table className="w-full text-left border-collapse min-w-[640px]">
-                      <thead>
-                        <tr className="bg-[#FAF9F6] border-b border-zinc-200/80 text-[9px] uppercase tracking-[1px] font-bold text-[#241E1C]/65">
-                          <th className="px-5 py-3.5">Guest Name</th>
-                          <th className="px-5 py-3.5">Phone</th>
-                          <th className="px-5 py-3.5 text-center">Status</th>
-                          <th className="px-5 py-3.5 text-center">Guests</th>
-                          <th className="px-5 py-3.5">Message</th>
-                          <th className="px-5 py-3.5">Submitted Time</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-100 text-xs">
-                        {rsvpsList.map((rsvp, idx) => {
-                          const isVisitorToken = typeof rsvp.phone === "string" && rsvp.phone.startsWith("vt_");
-                          const displayPhone = isVisitorToken ? "1-Tap (Anonymous)" : (rsvp.phone || "—");
-                          const guestCount = Number(rsvp.guest_count) || 1;
+                  return (
+                    <div className="space-y-6">
+                      {/* RSVP Analytics KPI Row */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div className="bg-[#FAF9F6] border border-zinc-200/50 p-4 rounded-2xl text-center">
+                          <span className="text-[8px] uppercase tracking-[1px] font-bold text-slate-400 block mb-0.5">Total Responses</span>
+                          <span className="text-base font-bold text-[#241E1C] font-mono">{rsvpSummary.totalRsvps}</span>
+                        </div>
+                        <div className="bg-[#FAF9F6] border border-zinc-200/50 p-4 rounded-2xl text-center">
+                          <span className="text-[8px] uppercase tracking-[1px] font-bold text-slate-400 block mb-0.5">Accepting</span>
+                          <span className="text-base font-bold text-emerald-600 font-mono">
+                            {rsvpSummary.acceptedRsvps}{" "}
+                            <span className="text-[11px] text-emerald-600/75">({rsvpSummary.acceptanceRate}%)</span>
+                          </span>
+                        </div>
+                        <div className="bg-[#FAF9F6] border border-zinc-200/50 p-4 rounded-2xl text-center">
+                          <span className="text-[8px] uppercase tracking-[1px] font-bold text-slate-400 block mb-0.5">Blessings Sent</span>
+                          <span className="text-base font-bold text-rose-600 font-mono">{rsvpSummary.declinedRsvps}</span>
+                        </div>
+                        <div className="bg-[#FAF9F6] border border-zinc-200/50 p-4 rounded-2xl text-center">
+                          <span className="text-[8px] uppercase tracking-[1px] font-bold text-slate-400 block mb-0.5">Attending Guests</span>
+                          <span className="text-base font-bold text-[#C49B27] font-mono">{rsvpSummary.totalGuestsAttending}</span>
+                        </div>
+                      </div>
 
-                          return (
-                            <tr key={idx} className="hover:bg-zinc-50/50 transition-colors">
-                              <td className="px-5 py-3.5 font-semibold text-[#241E1C]">
-                                {rsvp.guest_name || "Guest"}
-                              </td>
-                              <td className="px-5 py-3.5 text-slate-500 font-mono text-[11px]">
-                                {isVisitorToken ? (
-                                  <span className="px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-500 text-[10px]">1-Tap Attendance</span>
-                                ) : (
-                                  displayPhone
-                                )}
-                              </td>
-                              <td className="px-5 py-3.5 text-center">
-                                <span className="text-[8.5px] font-bold uppercase tracking-[0.5px] px-2.5 py-0.5 rounded-full border inline-block bg-emerald-500/10 border-emerald-500/20 text-emerald-700">
-                                  Confirmed
+                      {/* Ceremony Attendance Breakdown */}
+                      {rsvpSummary.ceremonyBreakdown.length > 0 && (
+                        <div className="bg-[#FAF9F6] border border-zinc-200/60 p-4 rounded-2xl space-y-2.5">
+                          <span className="text-[9px] uppercase tracking-[1.2px] font-bold text-[#241E1C]/60 block">
+                            Celebrations Attendance Breakdown
+                          </span>
+                          <div className="flex flex-wrap gap-2">
+                            {rsvpSummary.ceremonyBreakdown.map((c) => (
+                              <span
+                                key={c.name}
+                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-zinc-200 text-[10px] font-semibold text-[#241E1C]"
+                              >
+                                <span>{c.name}</span>
+                                <span className="px-1.5 py-0.5 rounded-full bg-[#C49B27]/15 text-[#9C7815] font-mono font-bold text-[9px]">
+                                  {c.count}
                                 </span>
-                              </td>
-                              <td className="px-5 py-3.5 text-center font-bold text-[#C49B27] font-mono">
-                                {guestCount >= 4 ? "4+" : guestCount}
-                              </td>
-                              <td className="px-5 py-3.5 max-w-[200px] truncate text-slate-500" title={rsvp.message || undefined}>
-                                {rsvp.message || <span className="text-slate-300 italic">No message</span>}
-                              </td>
-                              <td className="px-5 py-3.5 text-slate-450 font-mono text-[10px]">
-                                {new Date(rsvp.created_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-                              </td>
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Desktop Table View */}
+                      <div className="border border-zinc-200/80 rounded-2xl overflow-hidden bg-white shadow-sm overflow-x-auto">
+                        <table className="w-full text-left border-collapse min-w-[760px]">
+                          <thead>
+                            <tr className="bg-[#FAF9F6] border-b border-zinc-200/80 text-[9px] uppercase tracking-[1px] font-bold text-[#241E1C]/65">
+                              <th className="px-4 py-3.5">Guest Name</th>
+                              <th className="px-4 py-3.5">Mobile Number</th>
+                              <th className="px-4 py-3.5 text-center">Status</th>
+                              <th className="px-4 py-3.5">Celebrations</th>
+                              <th className="px-4 py-3.5">Blessings</th>
+                              <th className="px-4 py-3.5">Submitted Time</th>
                             </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                          </thead>
+                          <tbody className="divide-y divide-zinc-100 text-xs">
+                            {normalizedRsvps.map((rsvp, idx) => (
+                              <tr key={idx} className="hover:bg-zinc-50/50 transition-colors">
+                                <td className="px-4 py-3.5 font-semibold text-[#241E1C]">
+                                  {rsvp.guest_name}
+                                </td>
+                                <td className="px-4 py-3.5 text-slate-600 font-mono text-[11px]">
+                                  {rsvp.phone ? (
+                                    rsvp.phone
+                                  ) : (
+                                    <span className="text-slate-300 italic font-sans text-[11px]">
+                                      Not shared
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3.5 text-center">
+                                  <span
+                                    className={`text-[8.5px] font-bold uppercase tracking-[0.5px] px-2.5 py-0.5 rounded-full border inline-block ${
+                                      rsvp.attending
+                                        ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-700"
+                                        : "bg-rose-500/10 border-rose-500/20 text-rose-700"
+                                    }`}
+                                  >
+                                    {rsvp.attending ? "Attending" : "Blessings Sent"}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3.5 max-w-[200px]">
+                                  {rsvp.attending && rsvp.ceremonies.length > 0 ? (
+                                    <div className="flex flex-wrap gap-1">
+                                      {rsvp.ceremonies.map((c) => (
+                                        <span
+                                          key={c}
+                                          className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-800 text-[10px] font-medium"
+                                        >
+                                          {c}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <span className="text-slate-300 italic text-[11px]">—</span>
+                                  )}
+                                </td>
+                                <td
+                                  className="px-4 py-3.5 max-w-[220px] text-slate-600"
+                                  title={rsvp.blessings || undefined}
+                                >
+                                  {rsvp.blessings ? (
+                                    <span className="line-clamp-2">{rsvp.blessings}</span>
+                                  ) : (
+                                    <span className="text-slate-300 italic">No blessings written</span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3.5 text-slate-450 font-mono text-[10px] whitespace-nowrap">
+                                  {new Date(rsvp.created_at).toLocaleString("en-US", {
+                                    month: "short",
+                                    day: "numeric",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })()
               )}
             </div>
           </div>

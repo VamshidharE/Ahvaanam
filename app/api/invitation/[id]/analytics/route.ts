@@ -4,6 +4,11 @@ import { getInvitationById, getAdminDb } from "@/lib/db";
 import { slugSchema } from "@/lib/validation";
 
 import { isAdminUser } from "@/lib/auth/isAdmin";
+import {
+  computeRsvpAnalytics,
+  getInviteLikesCount,
+  normalizeRsvpRow,
+} from "@/lib/rsvp/parseRsvpDetails";
 
 export async function GET(
   request: Request,
@@ -58,8 +63,9 @@ export async function GET(
     // 4. Query RSVPs database data
     const { data: rsvpsData, error: rsvpsError } = await adminDb
       .from("rsvps")
-      .select("attending, guest_count, created_at")
-      .eq("invitation_id", id);
+      .select("guest_name, phone, attending, guest_count, message, created_at")
+      .eq("invitation_id", id)
+      .order("created_at", { ascending: false });
 
     if (rsvpsError) {
       console.error("Supabase rsvps select error:", rsvpsError);
@@ -109,25 +115,25 @@ export async function GET(
       cur.setUTCDate(cur.getUTCDate() + 1);
     }
 
-    // 6. Compute RSVP Metrics
-    let rsvpsList: any[] = rsvpsData || [];
-    if (rsvpsList.length === 0 && Array.isArray(invitation.config?._rsvps)) {
-      rsvpsList = invitation.config._rsvps.map((r: any) => ({
-        attending: r.attending,
-        guest_count: r.guestCount || r.guest_count || 1,
-        created_at: r.created_at
-      }));
+    // 6. Compute RSVP Metrics & Normalized Details
+    let rawRsvpsList: any[] = rsvpsData || [];
+    if (rawRsvpsList.length === 0 && Array.isArray(invitation.config?._rsvps)) {
+      rawRsvpsList = invitation.config._rsvps;
     }
 
-    const totalRsvps = rsvpsList.length;
-    const acceptedRsvps = rsvpsList.filter(r => r.attending === true).length;
-    const declinedRsvps = rsvpsList.filter(r => r.attending === false).length;
-    const totalGuestsAttending = rsvpsList
-      .filter(r => r.attending === true)
-      .reduce((sum, r) => sum + (Number(r.guest_count) || 1), 0);
-    const lastRsvp = rsvpsList.length > 0 
-      ? new Date(Math.max(...rsvpsList.map(r => new Date(r.created_at).getTime()))).toISOString() 
-      : null;
+    const normalizedRsvps = rawRsvpsList.map(normalizeRsvpRow);
+    const {
+      totalRsvps,
+      acceptedRsvps,
+      declinedRsvps,
+      totalGuestsAttending,
+      acceptanceRate,
+      rsvpsWithMobile,
+      rsvpsWithBlessings,
+      ceremonyBreakdown,
+      lastRsvp,
+    } = computeRsvpAnalytics(normalizedRsvps);
+    const totalLikes = getInviteLikesCount(invitation.config);
 
     // 7. Compute Feedback & Rating Metrics (Admin Only)
     let feedbacksList: any[] = [];
@@ -169,15 +175,21 @@ export async function GET(
       statistics: {
         totalViews,
         uniqueVisitors,
+        totalLikes,
         totalRsvps,
         acceptedRsvps,
         declinedRsvps,
         totalGuestsAttending,
+        acceptanceRate,
+        rsvpsWithMobile,
+        rsvpsWithBlessings,
+        ceremonyBreakdown,
         lastViewed,
         lastRsvp,
         ...(isAdmin ? { totalRatings, averageRating } : {})
       },
       viewsOverTime,
+      rsvps: normalizedRsvps,
       feedbacks: isAdmin ? feedbacksList : []
     });
 

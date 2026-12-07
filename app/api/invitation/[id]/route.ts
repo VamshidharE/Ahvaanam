@@ -83,8 +83,26 @@ export async function POST(
 
     const body = await request.json();
 
+    // Preserve system-managed engagement metadata if omitted by the editor payload
+    const existingConfig = invite.config || {};
+    const mergedConfig = {
+      ...body,
+      ...(body._likeTokens === undefined && existingConfig._likeTokens !== undefined
+        ? { _likeTokens: existingConfig._likeTokens }
+        : {}),
+      ...(body._likesCount === undefined && existingConfig._likesCount !== undefined
+        ? { _likesCount: existingConfig._likesCount }
+        : {}),
+      ...(body._rsvps === undefined && existingConfig._rsvps !== undefined
+        ? { _rsvps: existingConfig._rsvps }
+        : {}),
+      ...(body._feedbacks === undefined && existingConfig._feedbacks !== undefined
+        ? { _feedbacks: existingConfig._feedbacks }
+        : {}),
+    };
+
     // 2. Perform save using the admin DB client (bypasses RLS restrictions)
-    const result = await saveInvitation(id, body, adminDb);
+    const result = await saveInvitation(id, mergedConfig, adminDb);
     if (!result.success) {
       return NextResponse.json({ error: result.error || "Failed to save configuration data" }, { status: 500 });
     }

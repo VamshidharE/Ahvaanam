@@ -12,11 +12,18 @@ import {
   Palette, Sliders, Heart, Calendar, Clock, MapPin, 
   Phone, HelpCircle, Shirt, Save, ArrowLeft, Plus, 
   Trash2, ArrowUp, ArrowDown, Upload, CheckCircle2, AlertCircle, Eye, Smartphone, Monitor, Tablet,
-  ChevronDown, ChevronLeft, ChevronRight, GripVertical, BarChart2, Video, Users
+  ChevronDown, ChevronLeft, ChevronRight, GripVertical, BarChart2, Video, Users,
+  Sparkles, Undo2, Redo2, X
 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { isAdminUser } from "@/lib/auth/isAdmin";
 import { uploadMediaFile } from "@/lib/utils/uploadFile";
+import {
+  BLUSH_BLISS_TABS,
+  BlushBlissEditorPanels,
+  setBlushBlissByPath,
+} from "./BlushBlissEditorPanels";
+import { isAllowedBlushBlissBindingPath } from "@/components/templates/blush-bliss/defaults";
 
 // --- CONFETTI CANVAS EFFECT ---
 function ConfettiCanvas({ active }: { active: boolean }) {
@@ -171,7 +178,8 @@ const IconLookup: Record<string, React.ComponentType<any>> = {
   ArrowUp: ArrowUp,
   ArrowDown: ArrowDown,
   Video: Video,
-  Users: Users
+  Users: Users,
+  Sparkles: Sparkles
 };
 
 function AdminPortalContent({ clientId }: { clientId: string }) {
@@ -238,9 +246,12 @@ function AdminPortalContent({ clientId }: { clientId: string }) {
   const isLotusMandapam = (invitationData?.themeId || (invitationData as any)?.config?.themeId) === "lotus-mandapam" ||
                           (invitationData?.themeId || (invitationData as any)?.config?.themeId) === "lotus-mandap" ||
                           (invitationData?.themeId || (invitationData as any)?.config?.themeId) === "sacred-courtyard";
+  const isBlushBliss = themeIdVal === "blush-bliss";
   const isDedicatedTemplate = isPelliPandiri || isGopuram || isLotusMandapam;
 
-  const tabsList = isLotusMandapam
+  const tabsList = isBlushBliss
+    ? BLUSH_BLISS_TABS
+    : isLotusMandapam
     ? [
         { id: "general", label: "General Config", icon: "Sliders" },
         { id: "hero", label: "Hero Banner", icon: "Sliders" },
@@ -337,6 +348,140 @@ function AdminPortalContent({ clientId }: { clientId: string }) {
   const [zoomScale, setZoomScale] = useState(1);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
+  // Isolated Canva-like live editor state for Blush & Bliss
+  const [activeBlushBindingPath, setActiveBlushBindingPath] = useState<string | null>(null);
+  const [blushMediaModal, setBlushMediaModal] = useState<{
+    bindingPath: string;
+    fieldKind: "image" | "video";
+  } | null>(null);
+  const [blushMediaUploading, setBlushMediaUploading] = useState(false);
+  const [blushMediaError, setBlushMediaError] = useState<string | null>(null);
+  const [blushUndoStack, setBlushUndoStack] = useState<any[]>([]);
+  const [blushRedoStack, setBlushRedoStack] = useState<any[]>([]);
+  const [blushSaveState, setBlushSaveState] = useState<"saved" | "unsaved" | "saving">("saved");
+  const isRestoringHistoryRef = useRef(false);
+  const blushSnapshotRef = useRef<string>("");
+  const blushPrevSnapshotRef = useRef<any>(null);
+  const invitationDataRef = useRef<any>(invitationData);
+
+  useEffect(() => {
+    invitationDataRef.current = invitationData;
+  }, [invitationData]);
+
+  // Open Wedding Details by default when Blush & Bliss loads
+  useEffect(() => {
+    if (isBlushBliss && expandedSection === "general") {
+      setActiveTab("weddingDetails");
+      setExpandedSection("weddingDetails");
+    }
+  }, [isBlushBliss, expandedSection]);
+
+  // Track Blush & Bliss undo history & autosave indicator
+  useEffect(() => {
+    if (!isBlushBliss || !invitationData) return;
+    const serialized = JSON.stringify(invitationData);
+    if (!blushSnapshotRef.current) {
+      blushSnapshotRef.current = serialized;
+      blushPrevSnapshotRef.current = JSON.parse(serialized);
+      return;
+    }
+    if (serialized === blushSnapshotRef.current) return;
+
+    if (!isRestoringHistoryRef.current && blushPrevSnapshotRef.current) {
+      const prevSnap = blushPrevSnapshotRef.current;
+      setBlushUndoStack((stack) => [...stack.slice(-24), prevSnap]);
+      setBlushRedoStack([]);
+    }
+    isRestoringHistoryRef.current = false;
+    blushSnapshotRef.current = serialized;
+    blushPrevSnapshotRef.current = JSON.parse(serialized);
+    setBlushSaveState("unsaved");
+  }, [isBlushBliss, invitationData]);
+
+  // Debounced autosave for Blush & Bliss when unsaved changes exist
+  useEffect(() => {
+    if (!isBlushBliss || blushSaveState !== "unsaved") return;
+    const timer = window.setTimeout(async () => {
+      setBlushSaveState("saving");
+      const result = await saveConfig();
+      setBlushSaveState(result.success ? "saved" : "unsaved");
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [isBlushBliss, blushSaveState, saveConfig]);
+
+  // Locate-only postMessage bridge for Blush & Bliss (clicking preview selects & focuses sidebar field)
+  useEffect(() => {
+    if (!isBlushBliss) return;
+
+    const handlePreviewMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (iframeRef.current && event.source !== iframeRef.current.contentWindow) return;
+
+      const msg = event.data;
+      if (!msg || typeof msg !== "object") return;
+
+      if (msg.type === "PREVIEW_READY") {
+        if (iframeRef.current?.contentWindow && invitationDataRef.current) {
+          iframeRef.current.contentWindow.postMessage(
+            { type: "UPDATE_CONFIG", config: invitationDataRef.current },
+            window.location.origin
+          );
+        }
+      } else if (msg.type === "PREVIEW_ELEMENT_SELECTED") {
+        const bindingPath = String(msg.bindingPath || "");
+        const sectionId = String(msg.sectionId || "weddingDetails");
+        const fieldKind = String(msg.fieldKind || "short-text");
+        if (!isAllowedBlushBlissBindingPath(bindingPath)) return;
+
+        setActiveBlushBindingPath(bindingPath);
+        setShowProperties(true);
+        setActiveTab(sectionId);
+        setExpandedSection(sectionId);
+
+        if (fieldKind === "image" || fieldKind === "video") {
+          setBlushMediaError(null);
+          setBlushMediaModal({
+            bindingPath,
+            fieldKind: fieldKind === "video" ? "video" : "image",
+          });
+          return;
+        }
+
+        window.setTimeout(() => {
+          const el = document.querySelector(
+            `[data-sidebar-field="${CSS.escape(bindingPath)}"]`
+          ) as HTMLElement | null;
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+            if (typeof (el as HTMLInputElement).focus === "function" && el.tagName !== "DIV") {
+              try {
+                window.focus();
+                (el as HTMLInputElement).focus({ preventScroll: true });
+              } catch {
+                (el as HTMLInputElement).focus();
+              }
+            }
+          }
+        }, 90);
+      } else if (msg.type === "PREVIEW_MEDIA_REQUEST") {
+        const bindingPath = String(msg.bindingPath || "");
+        const sectionId = String(msg.sectionId || "hero");
+        const fieldKind = msg.fieldKind === "video" ? "video" : "image";
+        if (!isAllowedBlushBlissBindingPath(bindingPath)) return;
+
+        setActiveBlushBindingPath(bindingPath);
+        setShowProperties(true);
+        setActiveTab(sectionId);
+        setExpandedSection(sectionId);
+        setBlushMediaError(null);
+        setBlushMediaModal({ bindingPath, fieldKind });
+      }
+    };
+
+    window.addEventListener("message", handlePreviewMessage);
+    return () => window.removeEventListener("message", handlePreviewMessage);
+  }, [isBlushBliss]);
+
   // Floating button reveal on mobile scrolling
   const [showScrollTop, setShowScrollTop] = useState(false);
 
@@ -417,10 +562,12 @@ function AdminPortalContent({ clientId }: { clientId: string }) {
 
   const handleSave = async () => {
     setSaving(true);
+    if (isBlushBliss) setBlushSaveState("saving");
     const result = await saveConfig();
     setSaving(false);
     
     if (result.success) {
+      if (isBlushBliss) setBlushSaveState("saved");
       showToast("Invitation details saved successfully!", "success");
       setTriggerConfetti(true);
       setTimeout(() => setTriggerConfetti(false), 5000);
@@ -430,6 +577,7 @@ function AdminPortalContent({ clientId }: { clientId: string }) {
         iframeRef.current.src = iframeRef.current.src;
       }
     } else {
+      if (isBlushBliss) setBlushSaveState("unsaved");
       showToast(result.error || "Failed to save configuration.", "error");
     }
   };
@@ -5203,6 +5351,59 @@ function AdminPortalContent({ clientId }: { clientId: string }) {
         </div>
 
         <div className="flex items-center gap-2 md:gap-3">
+          {isBlushBliss && (
+            <div className="hidden sm:flex items-center gap-1.5 pr-1 border-r border-zinc-200">
+              <button
+                type="button"
+                disabled={blushUndoStack.length === 0}
+                onClick={() => {
+                  const previous = blushUndoStack[blushUndoStack.length - 1];
+                  if (!previous || !invitationData) return;
+                  isRestoringHistoryRef.current = true;
+                  setBlushRedoStack((r) => [...r, JSON.parse(JSON.stringify(invitationData))]);
+                  setBlushUndoStack((u) => u.slice(0, -1));
+                  updateInvitationData(() => previous);
+                }}
+                className="p-1.5 rounded-lg border border-zinc-200 text-[#241E1C]/75 hover:bg-zinc-50 disabled:opacity-35 cursor-pointer"
+                title="Undo"
+                aria-label="Undo edit"
+              >
+                <Undo2 size={13} />
+              </button>
+              <button
+                type="button"
+                disabled={blushRedoStack.length === 0}
+                onClick={() => {
+                  const nextSnap = blushRedoStack[blushRedoStack.length - 1];
+                  if (!nextSnap || !invitationData) return;
+                  isRestoringHistoryRef.current = true;
+                  setBlushUndoStack((u) => [...u, JSON.parse(JSON.stringify(invitationData))]);
+                  setBlushRedoStack((r) => r.slice(0, -1));
+                  updateInvitationData(() => nextSnap);
+                }}
+                className="p-1.5 rounded-lg border border-zinc-200 text-[#241E1C]/75 hover:bg-zinc-50 disabled:opacity-35 cursor-pointer"
+                title="Redo"
+                aria-label="Redo edit"
+              >
+                <Redo2 size={13} />
+              </button>
+              <span
+                className={`text-[9px] font-bold uppercase tracking-[0.8px] px-2 py-1 rounded-md ${
+                  blushSaveState === "saving"
+                    ? "bg-amber-50 text-[#C49B27]"
+                    : blushSaveState === "unsaved"
+                    ? "bg-amber-100/70 text-[#9A7415]"
+                    : "bg-emerald-50 text-emerald-700"
+                }`}
+              >
+                {blushSaveState === "saving"
+                  ? "Autosaving..."
+                  : blushSaveState === "unsaved"
+                  ? "Unsaved"
+                  : "Saved"}
+              </span>
+            </div>
+          )}
           <a
             href="/dashboard"
             className="flex items-center gap-1 px-3 py-1.5 md:px-4 md:py-2 border border-zinc-200 rounded-xl text-[9px] md:text-[10px] font-bold uppercase tracking-[1px] hover:bg-zinc-50 transition-all text-[#241E1C]/80 shadow-xs"
@@ -5338,7 +5539,7 @@ function AdminPortalContent({ clientId }: { clientId: string }) {
               <div className="flex-1 h-full w-full relative">
                 <iframe
                   ref={iframeRef}
-                  src={`/invites/${clientId}`}
+                  src={isBlushBliss ? `/invites/${clientId}?editor=1` : `/invites/${clientId}`}
                   className="absolute inset-0 w-full h-full border-0"
                   title="Ahvaanam Live Template Sandbox"
                 />
@@ -5392,7 +5593,42 @@ function AdminPortalContent({ clientId }: { clientId: string }) {
                       transition-all duration-300 overflow-hidden 
                       ${isExpanded ? "max-h-[4000px] border-t border-zinc-100 p-4 md:p-5 space-y-5" : "max-h-0"}
                     `}>
-                      {sect.id === "general" ? renderGeneralSettings() : (() => {
+                      {isBlushBliss ? (
+                        <BlushBlissEditorPanels
+                          sectionId={sect.id}
+                          data={data}
+                          updateInvitationData={updateInvitationData}
+                          activeBindingPath={activeBlushBindingPath}
+                          onOpenSection={(targetSectionId, targetBindingPath) => {
+                            setShowProperties(true);
+                            setActiveTab(targetSectionId);
+                            setExpandedSection(targetSectionId);
+                            if (targetBindingPath) {
+                              setActiveBlushBindingPath(targetBindingPath);
+                              window.setTimeout(() => {
+                                const el = document.querySelector(
+                                  `[data-sidebar-field="${CSS.escape(targetBindingPath)}"]`
+                                ) as HTMLElement | null;
+                                if (el) {
+                                  el.scrollIntoView({ behavior: "smooth", block: "center" });
+                                  if (typeof (el as HTMLInputElement).focus === "function" && el.tagName !== "DIV") {
+                                    (el as HTMLInputElement).focus();
+                                  }
+                                }
+                              }, 90);
+                            }
+                          }}
+                          onFocusPreview={(bindingPath) => {
+                            setActiveBlushBindingPath(bindingPath);
+                            if (iframeRef.current?.contentWindow) {
+                              iframeRef.current.contentWindow.postMessage(
+                                { type: "REQUEST_FIELD_FOCUS", bindingPath, sectionId: sect.id },
+                                window.location.origin
+                              );
+                            }
+                          }}
+                        />
+                      ) : sect.id === "general" ? renderGeneralSettings() : (() => {
                         if (isDedicatedTemplate) {
                           if (sect.id === "hero") return renderHeroSettings();
                           if (sect.id === "couple") return renderCoupleSettings();
@@ -5439,6 +5675,86 @@ function AdminPortalContent({ clientId }: { clientId: string }) {
         >
           <Eye size={12} /> Preview
         </button>
+      )}
+
+      {/* Canva-style Media Replacement Modal for Blush & Bliss */}
+      {isBlushBliss && blushMediaModal && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setBlushMediaModal(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white border border-zinc-200 p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[1.5px] text-[#C49B27]">
+                  Replace Media Asset
+                </p>
+                <h3 className="text-sm font-bold text-[#241E1C] mt-0.5">
+                  {blushMediaModal.bindingPath}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBlushMediaModal(null)}
+                className="p-1.5 rounded-full hover:bg-zinc-100 text-zinc-500 cursor-pointer"
+                aria-label="Close media dialog"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <label className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-zinc-300 hover:border-[#C49B27] bg-[#FAF9F6] p-6 text-center cursor-pointer transition-colors">
+              <Upload size={22} className={`text-[#C49B27] ${blushMediaUploading ? "animate-spin" : ""}`} />
+              <span className="text-xs font-bold text-[#241E1C]">
+                {blushMediaUploading
+                  ? "Uploading to Ahvaanam Storage..."
+                  : blushMediaModal.fieldKind === "video"
+                  ? "Choose an MP4 or WebM video"
+                  : "Choose a JPG, PNG, or WebP photograph"}
+              </span>
+              <input
+                type="file"
+                accept={blushMediaModal.fieldKind === "video" ? "video/*" : "image/*"}
+                disabled={blushMediaUploading}
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  setBlushMediaUploading(true);
+                  setBlushMediaError(null);
+                  try {
+                    const url = await uploadMediaFile(file);
+                    const bp = blushMediaModal.bindingPath;
+                    updateInvitationData((prev) => {
+                      let next = setBlushBlissByPath(prev, bp, url);
+                      const galMatch = bp.match(/^gallery\.photos\.(\d+)\.src$/);
+                      if (galMatch) {
+                        next = setBlushBlissByPath(
+                          next,
+                          `gallery.photos.${galMatch[1]}.fullSrc`,
+                          url
+                        );
+                      }
+                      return next;
+                    });
+                    setBlushMediaModal(null);
+                  } catch (err: any) {
+                    setBlushMediaError(err?.message || "Media upload failed");
+                  } finally {
+                    setBlushMediaUploading(false);
+                  }
+                }}
+              />
+            </label>
+
+            {blushMediaError && (
+              <p className="text-xs font-semibold text-red-600">{blushMediaError}</p>
+            )}
+          </div>
+        </div>
       )}
 
     </div>

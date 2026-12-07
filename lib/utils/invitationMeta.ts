@@ -75,7 +75,7 @@ export async function getInvitationMeta(id: string): Promise<InvitationPreviewMe
 
     // Date formatting
     let dateText = "";
-    const rawDate = config.wedding?.date || config.countdown?.targetDate || config.events?.[0]?.date || config.metadata?.date || "";
+    const rawDate = config.weddingDetails?.weddingDate || config.wedding?.date || config.countdown?.targetDate || config.events?.[0]?.date || config.metadata?.date || "";
     if (rawDate) {
       try {
         const d = new Date(rawDate);
@@ -95,8 +95,8 @@ export async function getInvitationMeta(id: string): Promise<InvitationPreviewMe
     }
 
     // Venue formatting
-    const rawVenue = config.wedding?.venue || config.venue?.venues?.[0]?.venueName || config.events?.[0]?.venue || config.metadata?.venue || "";
-    const rawCity = config.wedding?.city || config.venue?.venues?.[0]?.city || "";
+    const rawVenue = config.venue?.name || config.wedding?.venue || config.venue?.venues?.[0]?.venueName || config.events?.[0]?.venue || config.metadata?.venue || "";
+    const rawCity = config.venue?.city || config.wedding?.city || config.venue?.venues?.[0]?.city || "";
     const venueText = rawVenue ? (rawCity ? `${rawVenue}, ${rawCity}` : rawVenue) : "";
 
     // Subtitle / Description

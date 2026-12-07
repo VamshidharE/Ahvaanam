@@ -189,19 +189,22 @@ export async function GET(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    // 3. Fetch all RSVPs using the elevated admin DB client
+    // 3. Fetch all RSVPs using the elevated admin DB client (with config fallback)
     const { data: rsvps, error } = await adminDb
       .from("rsvps")
       .select("guest_name, phone, email, attending, guest_count, message, created_at")
       .eq("invitation_id", id)
       .order("created_at", { ascending: false });
 
-    if (error) {
+    let resolvedRsvps = rsvps || [];
+    if ((error || resolvedRsvps.length === 0) && Array.isArray(invite.config?._rsvps)) {
+      resolvedRsvps = invite.config._rsvps;
+    } else if (error) {
       console.error("Supabase RSVP select error:", error);
       return NextResponse.json({ error: "Failed to retrieve RSVPs." }, { status: 500 });
     }
 
-    return NextResponse.json({ success: true, rsvps: rsvps || [] });
+    return NextResponse.json({ success: true, rsvps: resolvedRsvps });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || "Failed to load RSVPs." }, { status: 500 });
   }
