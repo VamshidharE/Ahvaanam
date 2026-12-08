@@ -31,7 +31,8 @@ export async function getInvitations(
 
   const { data, error } = await client
     .from("invitations")
-    .select("id, config, status, payment_status, updated_at, user_id");
+    .select("id, config, status, payment_status, updated_at, user_id")
+    .order("updated_at", { ascending: false });
   
   if (error) {
     console.error("Supabase Error fetching list:", error);
@@ -60,12 +61,27 @@ export async function getInvitations(
     return false;
   });
 
+  const themePreviewMap: Record<string, string> = {
+    "blush-bliss": "/images/themes/blush-bliss.webp",
+    "pelli-pandiri": "/images/themes/pelli-pandiri.jpg",
+    "gopuram": "/images/themes/gopuram.jpg",
+    "rose-mandap": "/images/themes/rose-mandap.jpg",
+    "lotus-mandapam": "/images/themes/lotus-mandap.jpg",
+    "lotus-mandap": "/images/themes/lotus-mandap.jpg",
+    "emerald-palace": "/images/themes/royal-temple.jpg",
+    "sacred-courtyard": "/images/themes/royal-temple.jpg",
+    "royal-temple": "/images/themes/royal-temple.jpg",
+  };
+
   return filteredData.map((row: any) => {
-    const json = row.config;
+    const json = row.config || {};
     const isWrapped = json && typeof json === "object" && "category" in json && "config" in json;
     const innerConfig = isWrapped ? (json.config || {}) : (json || {});
+    const themeId = String(json.themeId || innerConfig.themeId || "royal-temple");
+    const isBlushBliss = themeId === "blush-bliss";
 
-    const groomName = innerConfig.couple?.groom?.name || 
+    const groomName = (isBlushBliss ? innerConfig.couple?.groom?.firstName : undefined) ||
+                      innerConfig.couple?.groom?.name || 
                       innerConfig.celebrant?.name || 
                       innerConfig.hosts || 
                       innerConfig.baby?.name || 
@@ -74,17 +90,35 @@ export async function getInvitations(
                       innerConfig.festivalName || 
                       "Groom";
 
-    const brideName = innerConfig.couple?.bride?.name || 
+    const brideName = (isBlushBliss ? innerConfig.couple?.bride?.firstName : undefined) ||
+                      innerConfig.couple?.bride?.name || 
                       innerConfig.father?.name || 
                       innerConfig.eventTitle || 
                       "Bride";
+
+    const primarySide: "bride" | "groom" =
+      innerConfig.couple?.primarySide === "groom" ? "groom" : "bride";
+
+    const thumbnailUrl =
+      innerConfig.hero?.coupleCutout ||
+      innerConfig.hero?.coupleImage ||
+      innerConfig.hero?.backgroundImage ||
+      innerConfig.hero?.image ||
+      innerConfig.couple?.bride?.familyPhoto ||
+      innerConfig.couple?.groom?.familyPhoto ||
+      innerConfig.gallery?.photos?.[0]?.src ||
+      innerConfig.gallery?.[0]?.src ||
+      themePreviewMap[themeId] ||
+      "/images/themes/blush-bliss.webp";
 
     return {
       id: row.id,
       groom: groomName,
       bride: brideName,
+      primarySide,
+      thumbnailUrl,
       date: innerConfig.weddingDetails?.weddingDate || innerConfig.countdown?.targetDate || innerConfig.date || "",
-      theme: json.themeId || innerConfig.themeId || "royal-temple",
+      theme: themeId,
       enabled: innerConfig.hero?.enabled ?? true,
       status: row.status || "draft",
       payment_status: row.payment_status || "pending",

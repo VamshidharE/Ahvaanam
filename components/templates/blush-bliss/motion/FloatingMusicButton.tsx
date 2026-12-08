@@ -13,9 +13,9 @@ interface FloatingMusicButtonProps {
 /**
  * Floating Music Control Pill matching the Blush & Bliss frosted aesthetic:
  * - Attempts best-effort autoplay on mount unless disabled or in editor preview.
- * - Never falsely displays "playing" if browser autoplay is blocked; shows a subtle "Tap for music" prompt instead.
- * - Pauses automatically via Page Visibility API (`document.hidden`) and `pagehide`,
- *   remaining paused when returning until the guest explicitly resumes.
+ * - On mobile / strict autoplay browsers, automatically starts on the first touch, tap, click, scroll, or key gesture.
+ * - Pauses when the tab is switched away or window minimized (`visibilitychange` / `pagehide`),
+ *   and automatically resumes from where it paused when returning (unless manually paused by the guest).
  */
 export function FloatingMusicButton({
   src,
@@ -24,6 +24,8 @@ export function FloatingMusicButton({
   isEditorPreview = false,
 }: FloatingMusicButtonProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const wasPlayingBeforeHiddenRef = useRef(false);
+  const userPausedRef = useRef(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [hasInteracted, setHasInteracted] = useState(false);
@@ -35,14 +37,14 @@ export function FloatingMusicButton({
     audio.volume = Math.max(0, Math.min(1, volume));
   }, [volume]);
 
-  // Attempt best-effort autoplay on initial load (only outside editor preview)
+  // Initial autoplay + first touch/scroll/tap unlock for mobile browsers
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio || !src) return;
 
     audio.volume = Math.max(0, Math.min(1, volume));
 
-    if (isEditorPreview || !autoplay || document.hidden) {
+    if (isEditorPreview || !autoplay) {
       audio.pause();
       setIsPlaying(false);
       setAutoplayBlocked(false);
@@ -50,54 +52,121 @@ export function FloatingMusicButton({
     }
 
     let cancelled = false;
-    const playPromise = audio.play();
-    if (playPromise && typeof playPromise.then === "function") {
-      playPromise
-        .then(() => {
-          if (cancelled || document.hidden) {
-            audio.pause();
-            if (!cancelled) setIsPlaying(false);
-            return;
-          }
-          setIsPlaying(true);
-          setAutoplayBlocked(false);
-        })
-        .catch(() => {
-          if (cancelled) return;
-          setIsPlaying(false);
-          setAutoplayBlocked(true);
-        });
+    let listenersAttached = false;
+
+    const gestureEvents = [
+      "click",
+      "touchstart",
+      "touchend",
+      "touchmove",
+      "pointerup",
+      "scroll",
+      "keydown",
+    ] as const;
+
+    const removeGestureListeners = () => {
+      if (!listenersAttached) return;
+      listenersAttached = false;
+      gestureEvents.forEach((evt) => {
+        window.removeEventListener(evt, handleGesture, true);
+      });
+      document.removeEventListener("click", handleGesture, true);
+    };
+
+    const attemptPlay = () => {
+      if (cancelled || document.hidden || userPausedRef.current) return;
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.then === "function") {
+        playPromise
+          .then(() => {
+            if (cancelled || document.hidden || userPausedRef.current) {
+              audio.pause();
+              if (!cancelled) setIsPlaying(false);
+              return;
+            }
+            setIsPlaying(true);
+            setAutoplayBlocked(false);
+            setHasInteracted(true);
+            removeGestureListeners();
+          })
+          .catch(() => {
+            if (cancelled) return;
+            setIsPlaying(false);
+            setAutoplayBlocked(true);
+          });
+      }
+    };
+
+    const handleGesture = () => {
+      attemptPlay();
+    };
+
+    listenersAttached = true;
+    gestureEvents.forEach((evt) => {
+      window.addEventListener(evt, handleGesture, { passive: true, capture: true });
+    });
+    document.addEventListener("click", handleGesture, { passive: true, capture: true });
+
+    if (!document.hidden) {
+      attemptPlay();
     }
 
     return () => {
       cancelled = true;
+      removeGestureListeners();
     };
   }, [src, autoplay, isEditorPreview]); // intentionally not re-triggering autoplay on volume tweak
 
-  // Page Visibility API & lifecycle guard: pause whenever tab/window is hidden or unloaded
+  // Page Visibility API & lifecycle guard: pause when hidden/minimized and auto-resume on return
   useEffect(() => {
-    const pauseImmediately = () => {
+    if (isEditorPreview) return;
+
+    const pauseOnHide = () => {
       const audio = audioRef.current;
-      if (audio && !audio.paused) {
+      if (!audio) return;
+      if (!audio.paused) {
+        wasPlayingBeforeHiddenRef.current = true;
         audio.pause();
+        setIsPlaying(false);
       }
-      setIsPlaying(false);
+    };
+
+    const resumeOnReturn = () => {
+      const audio = audioRef.current;
+      if (!audio || !src || document.hidden || userPausedRef.current) return;
+      if (wasPlayingBeforeHiddenRef.current) {
+        wasPlayingBeforeHiddenRef.current = false;
+        audio
+          .play()
+          .then(() => {
+            setIsPlaying(true);
+            setAutoplayBlocked(false);
+          })
+          .catch(() => {
+            wasPlayingBeforeHiddenRef.current = true;
+            setAutoplayBlocked(true);
+          });
+      }
     };
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        pauseImmediately();
+        pauseOnHide();
+      } else {
+        resumeOnReturn();
       }
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("pagehide", pauseImmediately);
+    window.addEventListener("pagehide", pauseOnHide);
+    window.addEventListener("pageshow", resumeOnReturn);
 
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("pagehide", pauseImmediately);
+      window.removeEventListener("pagehide", pauseOnHide);
+      window.removeEventListener("pageshow", resumeOnReturn);
     };
-  }, []);
+  }, [src, isEditorPreview]);
 
   const handleToggle = useCallback(async () => {
     const audio = audioRef.current;
@@ -105,6 +174,8 @@ export function FloatingMusicButton({
     setHasInteracted(true);
 
     if (audio.paused) {
+      userPausedRef.current = false;
+      wasPlayingBeforeHiddenRef.current = false;
       try {
         audio.volume = Math.max(0, Math.min(1, volume));
         await audio.play();
@@ -115,6 +186,8 @@ export function FloatingMusicButton({
         setAutoplayBlocked(true);
       }
     } else {
+      userPausedRef.current = true;
+      wasPlayingBeforeHiddenRef.current = false;
       audio.pause();
       setIsPlaying(false);
       setAutoplayBlocked(false);
@@ -133,7 +206,7 @@ export function FloatingMusicButton({
         ref={audioRef}
         src={src}
         loop
-        preload="metadata"
+        preload="auto"
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
       />

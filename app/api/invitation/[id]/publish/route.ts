@@ -48,10 +48,43 @@ export async function POST(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    // 2. Mark as published directly using elevated DB client
+    // 2. Reset pre-publish testing metrics (likes, ratings, analytics, RSVPs) when first going live
+    const isFirstGoLive = invite.status !== "published";
+    let updatePayload: Record<string, any> = {
+      status: "published",
+      payment_status: "paid",
+    };
+
+    if (isFirstGoLive) {
+      await Promise.allSettled([
+        adminDb.from("rsvps").delete().eq("invitation_id", id),
+        adminDb.from("invitation_views").delete().eq("invitation_id", id),
+        adminDb.from("invitation_feedbacks").delete().eq("invitation_id", id),
+        adminDb.from("invitation_analytics_sessions").delete().eq("invitation_id", id),
+        adminDb.from("invitation_analytics_events").delete().eq("invitation_id", id),
+      ]);
+
+      const clearedConfig: any = { ...(invite.config || {}) };
+      clearedConfig._likeTokens = [];
+      clearedConfig._likesCount = 0;
+      clearedConfig._rsvps = [];
+      clearedConfig._feedbacks = [];
+      if (clearedConfig.config && typeof clearedConfig.config === "object") {
+        clearedConfig.config = {
+          ...clearedConfig.config,
+          _likeTokens: [],
+          _likesCount: 0,
+          _rsvps: [],
+          _feedbacks: [],
+        };
+      }
+      updatePayload.config = clearedConfig;
+    }
+
+    // 3. Mark as published directly using elevated DB client
     const { error } = await adminDb
       .from("invitations")
-      .update({ status: "published", payment_status: "paid" })
+      .update(updatePayload)
       .eq("id", id);
 
     if (error) {

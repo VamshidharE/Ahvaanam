@@ -89,7 +89,7 @@ export default function DemoShowcaseSection() {
               Demo Showcase
             </h3>
             <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[#C49B27] text-[9.5px] font-bold uppercase tracking-[1px]">
-              4 Templates
+              {demos.length} Templates
             </span>
           </div>
           <p className="text-xs text-zinc-500 leading-relaxed max-w-2xl font-sans">
@@ -115,8 +115,8 @@ export default function DemoShowcaseSection() {
         </div>
       )}
 
-      {/* Grid of 4 Templates */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+      {/* Single-line Horizontal Scrollable Demo Showcase */}
+      <div className="flex flex-nowrap gap-4 overflow-x-auto pb-2 snap-x snap-mandatory">
         {demos.map((demo) => {
           const isUpdating = updatingSlug === demo.slug;
           const isCopied = copiedSlug === demo.slug;
@@ -124,7 +124,7 @@ export default function DemoShowcaseSection() {
           return (
             <div
               key={demo.slug}
-              className={`rounded-2xl border p-5 flex flex-col justify-between transition-all duration-200 ${
+              className={`w-[280px] sm:w-[300px] shrink-0 snap-start rounded-2xl border p-5 flex flex-col justify-between transition-all duration-200 ${
                 demo.is_published
                   ? "bg-amber-50/20 border-amber-500/20 shadow-xs"
                   : "bg-zinc-50/70 border-zinc-200 opacity-80"

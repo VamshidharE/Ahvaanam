@@ -14,6 +14,8 @@ interface ClientProfile {
   id: string;
   groom: string;
   bride: string;
+  primarySide?: "bride" | "groom";
+  thumbnailUrl?: string;
   date: string;
   theme: string;
   enabled: boolean;
@@ -29,6 +31,15 @@ interface ClientProfile {
   ratingCount?: number;
   avgRating?: number;
   feedbacks?: any[];
+}
+
+function formatCoupleTitle(profile: Pick<ClientProfile, "groom" | "bride" | "primarySide">): string {
+  const groom = (profile.groom || "").trim();
+  const bride = (profile.bride || "").trim();
+  if (!groom && !bride) return "Our Wedding";
+  if (!groom) return bride;
+  if (!bride) return groom;
+  return profile.primarySide === "groom" ? `${groom} & ${bride}` : `${bride} & ${groom}`;
 }
 
 export default function ClientDashboard() {
@@ -140,7 +151,7 @@ export default function ClientDashboard() {
       // 4. Draw Bride & Groom Names
       ctx.font = "bold 44px Georgia, serif";
       ctx.fillStyle = "#C49B27";
-      ctx.fillText(`${profile.groom} & ${profile.bride}`, canvas.width / 2, 210);
+      ctx.fillText(formatCoupleTitle(profile), canvas.width / 2, 210);
 
       // 5. Draw Date
       ctx.font = "bold 18px Helvetica, sans-serif";
@@ -206,7 +217,7 @@ export default function ClientDashboard() {
         const blobUrl = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = blobUrl;
-        link.download = `${profile.groom}-${profile.bride}-share-card.png`;
+        link.download = `${formatCoupleTitle(profile).replace(/\s*&\s*/g, "-").replace(/\s+/g, "-")}-share-card.png`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -223,7 +234,7 @@ export default function ClientDashboard() {
 
   const handleNativeShare = async (profile: ClientProfile) => {
     const url = getShareUrl(profile.id);
-    const title = `${profile.groom} & ${profile.bride}'s Wedding Invitation`;
+    const title = `${formatCoupleTitle(profile)}'s Wedding Invitation`;
     const text = getWhatsAppShareMessage(profile);
     
     if (navigator.share) {
@@ -338,8 +349,13 @@ export default function ClientDashboard() {
     try {
       const res = await fetch("/api/invitation");
       if (!res.ok) throw new Error();
-      const data = await res.json();
-      setProfiles(data);
+      const data: ClientProfile[] = await res.json();
+      const sorted = [...data].sort((a, b) => {
+        const ta = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+        const tb = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+        return tb - ta;
+      });
+      setProfiles(sorted);
     } catch (err) {
       console.error("Failed to load profiles");
     } finally {
@@ -402,9 +418,7 @@ export default function ClientDashboard() {
   };
 
   const getWhatsAppShareMessage = (profile: ClientProfile) => {
-    const groom = (profile.groom || "").trim();
-    const bride = (profile.bride || "").trim();
-    const couple = groom && bride ? `${groom} & ${bride}` : (groom || bride || "Our Wedding");
+    const couple = formatCoupleTitle(profile);
     const url = getShareUrl(profile.id);
 
     return [
@@ -604,29 +618,81 @@ export default function ClientDashboard() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {profiles.map((profile) => (
+              {profiles.map((profile) => {
+                const isBlush = profile.theme === "blush-bliss";
+                const coupleTitle = formatCoupleTitle(profile);
+                return (
                 <div 
                   key={profile.id}
-                  className="p-6 flex flex-col justify-between min-h-[220px] bg-white border border-amber-500/10 rounded-3xl shadow-sm relative overflow-hidden hover:shadow-md transition-all duration-300"
+                  className="group flex flex-col justify-between bg-white border border-amber-500/15 rounded-3xl shadow-sm relative overflow-hidden hover:shadow-md transition-all duration-300"
                 >
-                  <div className="space-y-3">
-                    <div className="flex justify-between items-start">
-                      <div className="flex gap-1.5">
-                        <span className={`text-[8px] font-bold uppercase tracking-[0.5px] px-2 py-0.5 rounded-full border ${
-                          profile.status === 'published' 
-                            ? "bg-green-500/5 border-green-500/10 text-green-600" 
-                            : "bg-amber-500/5 border-amber-500/10 text-amber-600"
-                        }`}>
-                          {profile.status === 'published' ? 'Published' : 'Draft'}
-                        </span>
-                      </div>
-                      <span className="text-[9px] text-[#241E1C]/40 font-mono">/{profile.id}</span>
-                    </div>
+                  {/* Hero Section Preview ABOVE the invitation details */}
+                  <div
+                    className={`relative h-32 sm:h-36 w-full overflow-hidden shrink-0 ${
+                      isBlush
+                        ? "bg-gradient-to-b from-[#2D1D24] via-[#3A242D] to-[#2D1D24]"
+                        : "bg-[#241E1C]/10"
+                    }`}
+                  >
+                    {isBlush ? (
+                      <>
+                        {/* Signature Blush & Bliss Hero mini preview */}
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 -translate-y-1/2 w-24 h-24 rounded-full bg-white/90 blur-[1px] opacity-90"
+                        />
+                        <div className="pointer-events-none absolute inset-x-0 top-5 text-center px-3">
+                          <span className="font-display text-xl sm:text-2xl tracking-tight text-[#FBF5F2]/90 drop-shadow-[0_2px_10px_rgba(45,29,36,0.6)] uppercase line-clamp-1">
+                            {coupleTitle}
+                          </span>
+                        </div>
+                        {profile.thumbnailUrl && (
+                          <img
+                            src={profile.thumbnailUrl}
+                            alt={`${coupleTitle} hero preview`}
+                            loading="lazy"
+                            className="relative z-[1] mx-auto h-full w-auto max-w-[78%] object-contain object-bottom pt-6 transition-transform duration-500 group-hover:scale-105"
+                          />
+                        )}
+                      </>
+                    ) : (
+                      profile.thumbnailUrl && (
+                        <img
+                          src={profile.thumbnailUrl}
+                          alt={`${coupleTitle} hero preview`}
+                          loading="lazy"
+                          className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
+                        />
+                      )
+                    )}
 
-                    <div>
-                      <h4 className="text-base font-bold truncate tracking-[0.5px] text-[#241E1C] [font-family:var(--cinzel),serif]">
-                        {profile.groom} & {profile.bride}
-                      </h4>
+                    {/* Smooth bottom fade into white card body */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white via-white/45 to-transparent z-[2]"
+                    />
+
+                    {/* Status pill & slug neatly anchored in header */}
+                    <div className="absolute inset-x-4 top-3 z-[3] flex justify-between items-center gap-2">
+                      <span className={`text-[8px] font-bold uppercase tracking-[0.6px] px-2.5 py-0.5 rounded-full border backdrop-blur-sm ${
+                        profile.status === 'published' 
+                          ? "bg-emerald-50/95 border-emerald-200 text-emerald-700" 
+                          : "bg-amber-50/95 border-amber-200 text-amber-700"
+                      }`}>
+                        {profile.status === 'published' ? 'Published' : 'Draft'}
+                      </span>
+                      <span className="text-[9px] text-[#241E1C]/75 font-mono bg-white/88 backdrop-blur-sm px-2 py-0.5 rounded-full border border-zinc-200/70 truncate max-w-[140px]">
+                        /{profile.id}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="p-5 pt-2 flex-1 flex flex-col justify-between">
+                    <div className="space-y-3">
+                      <div>
+                        <h4 className="text-base font-bold truncate tracking-[0.5px] text-[#241E1C] [font-family:var(--cinzel),serif]">
+                          {coupleTitle}
+                        </h4>
                       <p className="text-[10px] text-[#241E1C]/50 flex items-center gap-1.5 mt-1 font-semibold">
                         <Palette size={12} className="text-[#C49B27]/80" /> Theme: <span className="text-[#241E1C] font-bold uppercase tracking-[0.5px]">{profile.theme.replace(/-/g, ' ')}</span>
                       </p>
@@ -665,7 +731,7 @@ export default function ClientDashboard() {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between border-t border-zinc-100 pt-4 mt-4">
+                  <div className="relative z-10 flex items-center justify-between border-t border-zinc-100/90 pt-4 mt-4">
                     <div className="flex gap-1.5">
                       {isAdmin && (
                         <button
@@ -742,8 +808,10 @@ export default function ClientDashboard() {
                       )}
                     </div>
                   </div>
+                  </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -1107,7 +1175,7 @@ export default function ClientDashboard() {
                   <Star className="text-[#C49B27]" size={16} fill="#C49B27" /> Guest Ratings &amp; Reviews
                 </h3>
                 <p className="text-[9px] text-[#241E1C]/45 uppercase tracking-[1.5px] font-bold mt-1 font-mono">
-                  Feedback for {ratingsProfile.groom} &amp; {ratingsProfile.bride} (/{ratingsProfile.id})
+                  Feedback for {formatCoupleTitle(ratingsProfile)} (/{ratingsProfile.id})
                 </p>
               </div>
               <div className="flex items-center gap-3">

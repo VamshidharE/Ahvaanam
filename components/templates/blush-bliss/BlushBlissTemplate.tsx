@@ -23,6 +23,7 @@ import { CelebrationsSection } from "./sections/CelebrationsSection";
 import { CurvedArchBridge } from "./motion/CurvedArchBridge";
 import { TiltedScrollRibbon } from "./motion/TiltedScrollRibbon";
 import { FloatingInvitationHeart } from "./motion/FloatingInvitationHeart";
+import { FloatingMusicButton } from "./motion/FloatingMusicButton";
 import type { HeartBurstInstance } from "./motion/HeartCelebrationBurst";
 
 const GallerySection = dynamic(
@@ -47,10 +48,6 @@ const NavDrawer = dynamic(
 );
 const RsvpDrawer = dynamic(
   () => import("./sections/RsvpDrawer").then((m) => m.RsvpDrawer),
-  { ssr: false }
-);
-const FloatingMusicButton = dynamic(
-  () => import("./motion/FloatingMusicButton").then((m) => m.FloatingMusicButton),
   { ssr: false }
 );
 const HeartCelebrationBurst = dynamic(
