@@ -122,7 +122,7 @@ export const BLUSH_BLISS_SECTIONS: TemplateSection[] = [
     order: 5,
     enabled: true,
     description:
-      "Upload, reorder, caption, and remove gallery photographs with focal positioning.",
+      "Upload, drag-and-drop reorder, and remove gallery photographs with automatic aspect-ratio layout.",
     editableFields: [
       "gallery.enabled",
       "gallery.eyebrow",

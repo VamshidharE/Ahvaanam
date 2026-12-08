@@ -31,7 +31,9 @@ function extractClientDetails(config: any): { clientName: string; invitationTitl
   const isWrapped = json && typeof json === "object" && "category" in json && "config" in json;
   const inner = isWrapped ? (json.config || {}) : (json || {});
 
-  const groomName = inner.couple?.groom?.name || 
+  const isBlushBliss = inner.themeId === "blush-bliss";
+  const groomName = (isBlushBliss ? inner.couple?.groom?.firstName : undefined) ||
+                    inner.couple?.groom?.name || 
                     inner.groom?.name ||
                     inner.celebrant?.name || 
                     inner.hosts || 
@@ -41,7 +43,8 @@ function extractClientDetails(config: any): { clientName: string; invitationTitl
                     inner.festivalName || 
                     "";
 
-  const brideName = inner.couple?.bride?.name || 
+  const brideName = (isBlushBliss ? inner.couple?.bride?.firstName : undefined) ||
+                    inner.couple?.bride?.name || 
                     inner.bride?.name ||
                     inner.father?.name || 
                     inner.eventTitle || 

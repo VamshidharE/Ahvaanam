@@ -40,7 +40,7 @@ export function HeroAtmosphereCanvas({
     let width = container.clientWidth || 390;
     let height = container.clientHeight || 844;
     const isMobile = width < 640;
-    const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1 : 1.25);
 
     const resizeCanvas = () => {
       if (!container) return;
@@ -59,7 +59,7 @@ export function HeroAtmosphereCanvas({
     const petalAlpha = variant === "dark" ? 0.48 : 0.4;
     const dustColor = variant === "dark" ? "#E6B8C0" : "#B86B77";
 
-    const petalCount = isMobile ? 12 : 22;
+    const petalCount = isMobile ? 10 : 18;
     const petals = Array.from({ length: petalCount }, (_, i) => ({
       baseX: Math.random() * width,
       y: Math.random() * height,
@@ -73,7 +73,7 @@ export function HeroAtmosphereCanvas({
       color: palette[i % palette.length],
     }));
 
-    const dustCount = isMobile ? 18 : 36;
+    const dustCount = isMobile ? 14 : 26;
     const dust = Array.from({ length: dustCount }, () => ({
       x: Math.random() * width,
       y: Math.random() * height,
@@ -86,7 +86,7 @@ export function HeroAtmosphereCanvas({
     let visible = true;
     let tabVisible = typeof document === "undefined" ? true : !document.hidden;
     let lastTs = performance.now();
-    const minFrameGapMs = isMobile ? 28 : 16;
+    const minFrameGapMs = isMobile ? 42 : 28;
 
     const observer = new IntersectionObserver(
       (entries) => {

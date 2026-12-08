@@ -1,23 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Expand, X } from "lucide-react";
 import { SplitRevealText } from "../motion/SplitRevealText";
 import { BotanicalOutline } from "../motion/BotanicalOutline";
 import { useBlushBliss } from "../context";
 import { EditableSlot } from "../EditableSlot";
-import type { GalleryAspectHint } from "../types";
-
-const ASPECT_CLASS: Record<GalleryAspectHint, string> = {
-  portrait: "aspect-[3/4]",
-  landscape: "aspect-[4/3]",
-  square: "aspect-square",
-  tall: "aspect-[4/5]",
-};
 
 /**
- * Section 5: Animated Editorial Masonry Gallery on Warm Ivory Blush.
- * Uses IntersectionObserver + CSS compositor transitions (zero GSAP scroll overhead).
+ * Section 5: Natural-Aspect-Ratio Editorial Masonry Gallery on Warm Ivory Blush.
+ * Renders every photograph in its own natural proportions (`width: 100%; height: auto;`)
+ * without forced aspect frames, manual focal-position cropping, or captions.
  */
 export function GallerySection() {
   const { data, isEditorPreview } = useBlushBliss();
@@ -67,13 +61,22 @@ export function GallerySection() {
 
   useEffect(() => {
     if (lightboxIdx === null) return;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setLightboxIdx(null);
       else if (e.key === "ArrowLeft") goPrev();
       else if (e.key === "ArrowRight") goNext();
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+    };
   }, [lightboxIdx, goPrev, goNext]);
 
   const activePhoto = lightboxIdx !== null ? photos[lightboxIdx] ?? null : null;
@@ -136,11 +139,14 @@ export function GallerySection() {
           </p>
         </div>
 
-        {/* Dynamic Asymmetric Editorial Masonry (2 cols mobile, 3 cols md, 4 cols xl) */}
+        {/* Dynamic Natural-Proportion Masonry (2 cols mobile, 3 cols md, 4 cols xl) */}
         <div className="mt-6 sm:mt-8 columns-2 md:columns-3 xl:columns-4 gap-3 sm:gap-4">
           {photos.map((photo, index) => {
-            const aspectClass =
-              ASPECT_CLASS[photo.aspect ?? "portrait"] ?? ASPECT_CLASS.portrait;
+            const hasIntrinsic =
+              typeof photo.width === "number" &&
+              photo.width > 0 &&
+              typeof photo.height === "number" &&
+              photo.height > 0;
 
             const card = (
               <button
@@ -150,26 +156,28 @@ export function GallerySection() {
                 }}
                 aria-label={
                   isEditorPreview
-                    ? `Edit ${photo.caption || photo.alt}`
-                    : `View ${photo.caption || photo.alt}`
+                    ? `Edit photograph ${index + 1}`
+                    : `View photograph ${index + 1}`
                 }
-                className={`group relative block w-full ${aspectClass} overflow-hidden rounded-2xl bg-[#F3E4E1]/70 text-left shadow-[0_14px_28px_-18px_rgba(45,29,36,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B86B77] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FBF5F2] cursor-pointer`}
+                className="group relative block w-full overflow-hidden rounded-2xl bg-[#F3E4E1]/60 text-left shadow-[0_14px_28px_-18px_rgba(45,29,36,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B86B77] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FBF5F2] cursor-pointer"
               >
-                <div className="gallery-masonry-parallax h-full w-full">
+                <div className="gallery-masonry-parallax w-full">
                   <img
                     src={photo.src}
                     srcSet={photo.srcSet}
                     sizes="(max-width: 767px) 46vw, (max-width: 1279px) 30vw, 23vw"
-                    alt={photo.alt}
+                    alt={photo.alt || `Wedding photograph ${index + 1}`}
+                    width={hasIntrinsic ? photo.width : undefined}
+                    height={hasIntrinsic ? photo.height : undefined}
+                    style={
+                      hasIntrinsic
+                        ? { aspectRatio: `${photo.width} / ${photo.height}` }
+                        : undefined
+                    }
                     loading="lazy"
                     decoding="async"
                     fetchPriority="low"
-                    style={
-                      photo.focalPosition
-                        ? { objectPosition: photo.focalPosition }
-                        : undefined
-                    }
-                    className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                    className="block w-full h-auto transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                   />
                 </div>
 
@@ -219,86 +227,93 @@ export function GallerySection() {
         </div>
       </div>
 
-      {/* Interactive Lightbox with Prev/Next Navigation & Mobile Swipe */}
-      {!isEditorPreview && activePhoto && lightboxIdx !== null && (
-        <div
-          onClick={() => setLightboxIdx(null)}
-          onTouchStart={(e) => {
-            touchStartX.current = e.touches[0]?.clientX ?? null;
-          }}
-          onTouchEnd={(e) => {
-            if (touchStartX.current === null) return;
-            const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
-            const delta = endX - touchStartX.current;
-            touchStartX.current = null;
-            if (Math.abs(delta) > 44) {
-              if (delta > 0) goPrev();
-              else goNext();
-            }
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#2D1D24]/92 p-3 sm:p-8 backdrop-blur-md"
-          role="dialog"
-          aria-modal="true"
-          aria-label={activePhoto.caption || activePhoto.alt}
-        >
+      {/* Interactive Lightbox rendered via Portal so viewport backdrop & scroll lock work cleanly */}
+      {!isEditorPreview &&
+        activePhoto &&
+        lightboxIdx !== null &&
+        typeof document !== "undefined" &&
+        createPortal(
           <div
-            key={activePhoto.id}
-            onClick={(e) => e.stopPropagation()}
-            className="relative flex max-h-[90vh] max-w-4xl flex-col overflow-hidden rounded-2xl bg-[#3B2630] shadow-2xl border border-[#E6B8C0]/25"
+            data-lenis-prevent
+            onClick={() => setLightboxIdx(null)}
+            onWheel={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            onTouchMove={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            onTouchStart={(e) => {
+              touchStartX.current = e.touches[0]?.clientX ?? null;
+            }}
+            onTouchEnd={(e) => {
+              if (touchStartX.current === null) return;
+              const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+              const delta = endX - touchStartX.current;
+              touchStartX.current = null;
+              if (Math.abs(delta) > 44) {
+                if (delta > 0) goPrev();
+                else goNext();
+              }
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#2D1D24]/92 p-3 sm:p-8 backdrop-blur-md touch-none overscroll-none"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Photograph ${lightboxIdx + 1} of ${photos.length}`}
           >
-            <div className="relative flex items-center justify-center bg-[#24171D]">
-              <img
-                src={activePhoto.fullSrc || activePhoto.src}
-                alt={activePhoto.alt}
-                className="max-h-[76vh] w-auto max-w-full object-contain"
-              />
+            <div
+              key={activePhoto.id}
+              onClick={(e) => e.stopPropagation()}
+              className="relative flex max-h-[92vh] max-w-5xl flex-col overflow-hidden rounded-2xl bg-[#3B2630] shadow-2xl border border-[#E6B8C0]/25"
+            >
+              <div className="relative flex items-center justify-center bg-[#24171D]">
+                <img
+                  src={activePhoto.fullSrc || activePhoto.src}
+                  alt={activePhoto.alt || `Wedding photograph ${lightboxIdx + 1}`}
+                  className="max-h-[82vh] w-auto max-w-full object-contain"
+                />
 
-              {photos.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={goPrev}
-                    aria-label="Previous photograph"
-                    className="absolute left-2.5 sm:left-3.5 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-[#2D1D24]/80 text-[#FBF5F2] border border-[#E6B8C0]/25 backdrop-blur-sm hover:bg-[#B86B77] transition-colors cursor-pointer"
-                  >
-                    <ChevronLeft className="h-5 w-5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={goNext}
-                    aria-label="Next photograph"
-                    className="absolute right-2.5 sm:right-3.5 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-[#2D1D24]/80 text-[#FBF5F2] border border-[#E6B8C0]/25 backdrop-blur-sm hover:bg-[#B86B77] transition-colors cursor-pointer"
-                  >
-                    <ChevronRight className="h-5 w-5" />
-                  </button>
-                </>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between gap-4 px-4 py-3 text-[#FBF5F2]">
-              <div className="min-w-0">
-                {activePhoto.caption && (
-                  <p className="font-serif-editorial italic text-base sm:text-lg truncate">
-                    {activePhoto.caption}
-                  </p>
+                {photos.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={goPrev}
+                      aria-label="Previous photograph"
+                      className="absolute left-2.5 sm:left-3.5 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-[#2D1D24]/80 text-[#FBF5F2] border border-[#E6B8C0]/25 backdrop-blur-sm hover:bg-[#B86B77] transition-colors cursor-pointer"
+                    >
+                      <ChevronLeft className="h-5 w-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={goNext}
+                      aria-label="Next photograph"
+                      className="absolute right-2.5 sm:right-3.5 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-[#2D1D24]/80 text-[#FBF5F2] border border-[#E6B8C0]/25 backdrop-blur-sm hover:bg-[#B86B77] transition-colors cursor-pointer"
+                    >
+                      <ChevronRight className="h-5 w-5" />
+                    </button>
+                  </>
                 )}
+              </div>
+
+              <div className="flex items-center justify-between gap-4 px-4 py-2.5 text-[#FBF5F2]">
                 <span className="font-mono-tech text-[10px] tracking-[0.18em] text-[#E6B8C0]/80 uppercase">
                   {lightboxIdx + 1} / {photos.length}
                 </span>
-              </div>
 
-              <button
-                type="button"
-                onClick={() => setLightboxIdx(null)}
-                aria-label="Close lightbox"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#B86B77] text-[#FBF5F2] hover:bg-[#8F4A56] transition-colors cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setLightboxIdx(null)}
+                  aria-label="Close lightbox"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#B86B77] text-[#FBF5F2] hover:bg-[#8F4A56] transition-colors cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </section>
   );
 }

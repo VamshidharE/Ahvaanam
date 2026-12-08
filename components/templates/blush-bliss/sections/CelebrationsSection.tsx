@@ -77,6 +77,7 @@ function EventCardBody({
     imageSrc: string;
     imageAlt?: string;
     mapsUrl: string;
+    showMap?: boolean;
     floraKey: CeremonyFloraKey;
     isMainWeddingSynced?: boolean;
     isMainVenueSynced?: boolean;
@@ -227,15 +228,17 @@ function EventCardBody({
               </span>
             </div>
 
-            <a
-              href={ev.mapsUrl}
-              target="_blank"
-              rel="noreferrer"
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-mono-tech text-[10px] tracking-[0.16em] uppercase transition-colors shadow-sm ${style.mapButtonClass}`}
-            >
-              <span>Map</span>
-              <ExternalLink className="h-3 w-3" />
-            </a>
+            {ev.showMap !== false && ev.mapsUrl && (
+              <a
+                href={ev.mapsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-mono-tech text-[10px] tracking-[0.16em] uppercase transition-colors shadow-sm ${style.mapButtonClass}`}
+              >
+                <span>Map</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
           </div>
         </div>
       </div>

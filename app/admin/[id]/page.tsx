@@ -5597,6 +5597,7 @@ function AdminPortalContent({ clientId }: { clientId: string }) {
                         <BlushBlissEditorPanels
                           sectionId={sect.id}
                           data={data}
+                          clientEmail={(invitationData as any).clientEmail || data?.clientEmail || ""}
                           updateInvitationData={updateInvitationData}
                           activeBindingPath={activeBlushBindingPath}
                           onOpenSection={(targetSectionId, targetBindingPath) => {
@@ -5717,12 +5718,24 @@ function AdminPortalContent({ clientId }: { clientId: string }) {
               </span>
               <input
                 type="file"
-                accept={blushMediaModal.fieldKind === "video" ? "video/*" : "image/*"}
+                accept={blushMediaModal.fieldKind === "video" ? "video/mp4,video/webm,.mp4,.webm" : "image/*"}
                 disabled={blushMediaUploading}
                 className="hidden"
                 onChange={async (e) => {
                   const file = e.target.files?.[0];
                   if (!file) return;
+                  if (blushMediaModal.fieldKind === "video") {
+                    if (file.size > 100 * 1024 * 1024) {
+                      setBlushMediaError("File too large. Maximum allowed size is 100 MB.");
+                      return;
+                    }
+                    const ln = file.name.toLowerCase();
+                    const lt = (file.type || "").toLowerCase();
+                    if (lt !== "video/mp4" && lt !== "video/webm" && !ln.endsWith(".mp4") && !ln.endsWith(".webm")) {
+                      setBlushMediaError("Unsupported video format. Please upload an MP4 or WebM video.");
+                      return;
+                    }
+                  }
                   setBlushMediaUploading(true);
                   setBlushMediaError(null);
                   try {

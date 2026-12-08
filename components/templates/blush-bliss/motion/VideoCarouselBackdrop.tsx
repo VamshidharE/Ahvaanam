@@ -9,9 +9,11 @@ interface VideoCarouselBackdropProps {
 
 export function VideoCarouselBackdrop({ clips }: VideoCarouselBackdropProps) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const videoRefs = useRef<Array<HTMLVideoElement | null>>([]);
+  const slotRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
   const [inView, setInView] = useState(false);
   const [hasApproached, setHasApproached] = useState(false);
+  const [visibleSlots, setVisibleSlots] = useState<Record<string, boolean>>({});
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
   const [reducedMotion, setReducedMotion] = useState(false);
 
@@ -23,6 +25,7 @@ export function VideoCarouselBackdrop({ clips }: VideoCarouselBackdropProps) {
     return () => mq.removeEventListener("change", sync);
   }, []);
 
+  // Track vertical viewport approach & visibility for the closing section
   useEffect(() => {
     const el = hostRef.current;
     if (!el) return;
@@ -32,23 +35,57 @@ export function VideoCarouselBackdrop({ clips }: VideoCarouselBackdropProps) {
         setInView(visible);
         if (visible) setHasApproached(true);
       },
-      { rootMargin: "300px 0px" }
+      { rootMargin: "350px 0px" }
     );
     io.observe(el);
     return () => io.disconnect();
   }, []);
 
-  // Pause active video decoders when scrolled away from Closing section
+  // Track which marquee tiles are inside or near the horizontal viewing window
   useEffect(() => {
-    videoRefs.current.forEach((video) => {
+    const root = hostRef.current;
+    if (!root) return;
+
+    const tileObserver = new IntersectionObserver(
+      (entries) => {
+        setVisibleSlots((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const entry of entries) {
+            const key = (entry.target as HTMLElement).dataset.slotKey;
+            if (!key) continue;
+            if (Boolean(next[key]) !== entry.isIntersecting) {
+              next[key] = entry.isIntersecting;
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+      },
+      { root, rootMargin: "220px" }
+    );
+
+    Object.values(slotRefs.current).forEach((node) => {
+      if (node) tileObserver.observe(node);
+    });
+
+    return () => tileObserver.disconnect();
+  }, [clips, reducedMotion]);
+
+  // Play videos that are visible in viewport & marquee window; pause off-screen decoders
+  useEffect(() => {
+    Object.entries(videoRefs.current).forEach(([slotKey, video]) => {
       if (!video) return;
-      if (inView && !reducedMotion) {
-        video.play().catch(() => {});
-      } else {
+      const shouldPlay = inView && !reducedMotion && Boolean(visibleSlots[slotKey]);
+      if (shouldPlay) {
+        if (video.paused) {
+          video.play().catch(() => {});
+        }
+      } else if (!video.paused) {
         video.pause();
       }
     });
-  }, [inView, reducedMotion]);
+  }, [inView, visibleSlots, reducedMotion, clips]);
 
   if (!clips.length) return null;
 
@@ -63,49 +100,46 @@ export function VideoCarouselBackdrop({ clips }: VideoCarouselBackdropProps) {
       <div className="closing-marquee-track h-full items-stretch opacity-[0.76]">
         {trackCopies.map((copyIdx) =>
           clips.map((clip, clipIdx) => {
-            // Limit simultaneous video decoding to 3 visible clips and load only near viewport
-            const shouldRenderVideo =
-              Boolean(clip.videoSrc) &&
-              hasApproached &&
-              !reducedMotion &&
-              copyIdx === 0 &&
-              clipIdx < 3 &&
-              !failedIds[clip.id];
+            const slotKey = `${copyIdx}-${clip.id || clipIdx}`;
+            const hasVideo = Boolean(clip.videoSrc) && !failedIds[clip.id];
+            const isSlotVisible = Boolean(visibleSlots[slotKey]);
 
             return (
               <div
-                key={`${copyIdx}-${clip.id}`}
-                className="relative mr-3 sm:mr-4 h-full w-[62vw] sm:w-[38vw] md:w-[28vw] max-w-[390px] shrink-0 overflow-hidden rounded-xl bg-[#2D1D24]/10"
+                key={slotKey}
+                data-slot-key={slotKey}
+                ref={(el) => {
+                  slotRefs.current[slotKey] = el;
+                }}
+                className="relative mr-3 sm:mr-4 h-full w-[62vw] sm:w-[38vw] md:w-[28vw] max-w-[390px] shrink-0 overflow-hidden rounded-xl bg-[#2D1D24]/15"
               >
-                <img
-                  src={clip.posterSrc}
-                  alt=""
-                  width={480}
-                  height={600}
-                  loading="lazy"
-                  decoding="async"
-                  fetchPriority="low"
-                  className="absolute inset-0 h-full w-full object-cover contrast-[1.03]"
-                />
-
-                {shouldRenderVideo && (
+                {hasVideo && hasApproached ? (
                   <video
                     ref={(el) => {
-                      videoRefs.current[clipIdx] = el;
+                      videoRefs.current[slotKey] = el;
                     }}
                     src={clip.videoSrc}
-                    poster={clip.posterSrc}
-                    autoPlay={inView}
+                    autoPlay={inView && !reducedMotion && isSlotVisible}
                     muted
                     loop
                     playsInline
-                    preload="none"
+                    preload={isSlotVisible ? "auto" : "metadata"}
                     onError={() =>
                       setFailedIds((prev) => ({ ...prev, [clip.id]: true }))
                     }
                     className="relative z-[1] h-full w-full object-cover contrast-[1.03]"
                   />
-                )}
+                ) : clip.posterSrc && failedIds[clip.id] ? (
+                  <img
+                    src={clip.posterSrc}
+                    alt=""
+                    width={480}
+                    height={600}
+                    loading="lazy"
+                    decoding="async"
+                    className="h-full w-full object-cover contrast-[1.03]"
+                  />
+                ) : null}
               </div>
             );
           })

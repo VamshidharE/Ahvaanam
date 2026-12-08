@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Calendar, Clock, MapPin, Menu } from "lucide-react";
 import { MagnetButton } from "../motion/MagnetButton";
 import { HeroAtmosphereCanvas } from "../motion/HeroAtmosphereCanvas";
@@ -19,13 +19,20 @@ interface HeroSectionProps {
  * Section 1: Wedding Hero with Asymmetric Floral Arch Framing.
  * Zero initial GSAP blocking on mount; scroll parallax attaches lazily on desktop fine pointers.
  */
-export function HeroSection({ onOpenRsvp, onOpenNav }: HeroSectionProps) {
+export function HeroSection({ onOpenRsvp, onOpenNav, ready = true }: HeroSectionProps) {
   const { data, isEditorPreview } = useBlushBliss();
   const sectionRef = useRef<HTMLElement>(null);
   const archLeftRef = useRef<HTMLDivElement>(null);
   const archRightRef = useRef<HTMLDivElement>(null);
   const cutoutRef = useRef<HTMLDivElement>(null);
   const wordBackRef = useRef<HTMLDivElement>(null);
+  const [prefersReduced, setPrefersReduced] = useState(false);
+
+  useEffect(() => {
+    setPrefersReduced(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }, []);
+
+  const entranceRevealed = isEditorPreview || prefersReduced || ready;
 
   const { invitation, families, hero, sections, rsvp } = data;
   const { firstSide, secondSide, primarySide } = families;
@@ -104,11 +111,23 @@ export function HeroSection({ onOpenRsvp, onOpenNav }: HeroSectionProps) {
     const shadowClass = "drop-shadow-[0_6px_30px_rgba(45,29,36,0.5)]";
     const mobileShadowClass = "drop-shadow-[0_4px_24px_rgba(45,29,36,0.55)]";
 
+    const wedsStyle = (delaySec: number): React.CSSProperties => ({
+      transform: entranceRevealed ? "translate3d(0, 0%, 0)" : "translate3d(0, 115%, 0)",
+      opacity: entranceRevealed ? 1 : 0,
+      transitionProperty: "transform, opacity",
+      transitionDuration: "0.82s",
+      transitionTimingFunction: "cubic-bezier(0.16, 1, 0.3, 1)",
+      transitionDelay: entranceRevealed ? `${delaySec}s` : "0s",
+    });
+
     const firstWord = (
       <span className="inline-flex">
         {topLine.map((ch, idx) => (
           <span key={`w1-${idx}`} className="inline-block overflow-hidden">
-            <span className="hero-letter-inner inline-block">
+            <span
+              className="hero-letter-inner inline-block"
+              style={wedsStyle(0.14 + idx * 0.032)}
+            >
               {ch}
             </span>
           </span>
@@ -116,11 +135,16 @@ export function HeroSection({ onOpenRsvp, onOpenNav }: HeroSectionProps) {
       </span>
     );
 
+    const wedsOffset = 0.14 + topLine.length * 0.032;
+
     const secondWord = (
       <span className="inline-flex">
         {bottomLine.map((ch, idx) => (
           <span key={`w2-${idx}`} className="inline-block overflow-hidden">
-            <span className="hero-letter-inner inline-block">
+            <span
+              className="hero-letter-inner inline-block"
+              style={wedsStyle(wedsOffset + 0.04 + idx * 0.032)}
+            >
               {ch}
             </span>
           </span>
@@ -151,6 +175,7 @@ export function HeroSection({ onOpenRsvp, onOpenNav }: HeroSectionProps) {
             <span className="inline-block overflow-hidden px-1">
               <span
                 className={`hero-letter-inner inline-block font-script-weds lowercase text-[8.5vw] sm:text-[7vw] leading-none ${wedsTextClass}`}
+                style={wedsStyle(wedsOffset)}
               >
                 weds
               </span>
@@ -188,6 +213,7 @@ export function HeroSection({ onOpenRsvp, onOpenNav }: HeroSectionProps) {
           <span className="inline-block overflow-hidden px-1 -translate-y-[0.46em]">
             <span
               className={`hero-letter-inner inline-block font-script-weds lowercase text-[4vw] leading-none ${wedsTextClass} font-normal mx-[0.24em] tracking-normal`}
+              style={wedsStyle(wedsOffset)}
             >
               weds
             </span>
@@ -217,7 +243,13 @@ export function HeroSection({ onOpenRsvp, onOpenNav }: HeroSectionProps) {
       <HeroAtmosphereCanvas variant="dark" className="absolute inset-0 z-0" />
       <FloatingHeroFlowers />
       <div className="pointer-events-none absolute inset-0 z-0" aria-hidden="true">
-        <div className="absolute left-1/2 top-[44%] -translate-x-1/2 -translate-y-1/2 w-[340px] h-[340px] md:w-[640px] md:h-[640px] rounded-full bg-[#B86B77]/16 blur-3xl" />
+        <div
+          className="absolute left-1/2 top-[44%] -translate-x-1/2 -translate-y-1/2 w-[340px] h-[340px] md:w-[640px] md:h-[640px] rounded-full"
+          style={{
+            background:
+              "radial-gradient(circle, rgba(184, 107, 119, 0.2) 0%, rgba(184, 107, 119, 0.08) 42%, transparent 72%)",
+          }}
+        />
         <div className="absolute left-1/2 top-[46%] -translate-x-1/2 -translate-y-1/2 w-[310px] h-[310px] md:w-[560px] md:h-[560px] rounded-full border border-[#E6B8C0]/16" />
         <BotanicalOutline
           variant="garland"
@@ -385,10 +417,10 @@ export function HeroSection({ onOpenRsvp, onOpenNav }: HeroSectionProps) {
 
         {/* Shared coordinate stage for Lower Compact Circle, Ivory Typography & Couple Cutout */}
         <div className="hero-stage-circle-vars relative w-full flex flex-col items-center justify-center">
-          {/* Layer 2A (z-[12]): Crisp pure-white circle behind couple cutout */}
+          {/* Layer 2A (z-[12]): Crisp pure-white circle behind couple cutout — fades before cutout bottom feather */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 z-[12] rounded-full [mask-image:linear-gradient(to_bottom,black_76%,transparent_100%)]"
+            className="pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 z-[12] rounded-full [mask-image:linear-gradient(to_bottom,black_52%,transparent_76%)]"
             style={{
               top: "var(--bb-circle-cy)",
               width: "calc(var(--bb-circle-r) * 2)",
@@ -416,32 +448,43 @@ export function HeroSection({ onOpenRsvp, onOpenNav }: HeroSectionProps) {
               isEditorPreview ? "pointer-events-auto" : "pointer-events-none"
             } relative z-[20] -mt-[12vw] sm:-mt-[10vw] md:-mt-[6.2vw] w-[84vw] max-w-[345px] sm:max-w-[385px] md:max-w-[450px] flex justify-center [mask-image:linear-gradient(to_bottom,black_84%,transparent_100%)]`}
           >
-            <EditableSlot
-              bindingPath="hero.coupleCutout"
-              sectionId="hero"
-              label="Hero Couple Cutout"
-              fieldKind="image"
-              currentValue={hero.coupleCutout}
-              as="div"
-              className="w-full"
+            <div
+              className="w-full transition-[transform,opacity] duration-[1000ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+              style={{
+                transform: entranceRevealed
+                  ? "translate3d(0, 0%, 0) scale(1)"
+                  : "translate3d(0, 16%, 0) scale(0.95)",
+                opacity: entranceRevealed ? 1 : 0,
+                transitionDelay: entranceRevealed ? "0.22s" : "0s",
+              }}
             >
-              <img
-                src={hero.coupleCutout}
-                srcSet={
-                  hero.coupleCutout === "/templates/blush-bliss/cutouts/hero-couple.webp"
-                    ? "/templates/blush-bliss/cutouts/hero-couple-sm.webp 560w, /templates/blush-bliss/cutouts/hero-couple.webp 807w"
-                    : undefined
-                }
-                sizes="(max-width: 639px) 84vw, 450px"
-                alt={`${firstSide.name} and ${secondSide.name}`}
-                width={807}
-                height={731}
-                loading="eager"
-                fetchPriority="high"
-                decoding="sync"
-                className="w-full h-auto object-contain drop-shadow-[0_20px_32px_rgba(45,29,36,0.68)]"
-              />
-            </EditableSlot>
+              <EditableSlot
+                bindingPath="hero.coupleCutout"
+                sectionId="hero"
+                label="Hero Couple Cutout"
+                fieldKind="image"
+                currentValue={hero.coupleCutout}
+                as="div"
+                className="w-full"
+              >
+                <img
+                  src={hero.coupleCutout}
+                  srcSet={
+                    hero.coupleCutout === "/templates/blush-bliss/cutouts/hero-couple.webp"
+                      ? "/templates/blush-bliss/cutouts/hero-couple-sm.webp 560w, /templates/blush-bliss/cutouts/hero-couple.webp 807w"
+                      : undefined
+                  }
+                  sizes="(max-width: 639px) 84vw, 450px"
+                  alt={`${firstSide.name} and ${secondSide.name}`}
+                  width={807}
+                  height={731}
+                  loading="eager"
+                  fetchPriority="high"
+                  decoding="sync"
+                  className="w-full h-auto object-contain"
+                />
+              </EditableSlot>
+            </div>
           </div>
         </div>
       </div>

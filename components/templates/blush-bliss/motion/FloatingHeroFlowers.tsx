@@ -81,7 +81,7 @@ function buildFloatingBlooms(isMobile: boolean): BloomConfig[] {
         { topRange: [6, 16], leftRange: [6, 24], motion: "diag-ltr", depthBand: "mid" },
         { topRange: [8, 18], leftRange: [70, 90], motion: "diag-rtl", depthBand: "far" },
         { topRange: [24, 36], leftRange: [6, 22], motion: "transit-lr", depthBand: "near" },
-        { topRange: [25, 39], leftRange: [74, 92], motion: "orbit-b", depthBand: "mid" },
+        { topRange: [25, 39], leftRange: [56, 78], motion: "diag-rtl", depthBand: "mid" },
         { topRange: [56, 70], leftRange: [6, 22], motion: "orbit-a", depthBand: "far" },
         { topRange: [66, 82], leftRange: [70, 90], motion: "transit-rl", depthBand: "near" },
       ]
@@ -89,7 +89,7 @@ function buildFloatingBlooms(isMobile: boolean): BloomConfig[] {
         { topRange: [7, 17], leftRange: [4, 18], motion: "diag-ltr", depthBand: "mid" },
         { topRange: [6, 16], leftRange: [26, 42], motion: "transit-lr", depthBand: "far" },
         { topRange: [7, 17], leftRange: [58, 76], motion: "diag-rtl", depthBand: "far" },
-        { topRange: [8, 19], leftRange: [80, 93], motion: "orbit-b", depthBand: "near" },
+        { topRange: [12, 24], leftRange: [60, 78], motion: "diag-rtl", depthBand: "near" },
         { topRange: [24, 38], leftRange: [5, 20], motion: "transit-lr", depthBand: "near" },
         { topRange: [22, 34], leftRange: [78, 92], motion: "transit-rl", depthBand: "mid" },
         { topRange: [42, 56], leftRange: [12, 26], motion: "orbit-a", depthBand: "mid" },

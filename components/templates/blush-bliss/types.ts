@@ -30,6 +30,9 @@ export interface BlushBlissGalleryPhoto {
   srcSet?: string;
   fullSrc?: string;
   alt: string;
+  width?: number;
+  height?: number;
+  /** Legacy optional fields kept solely for backward compatibility with older saved invitations */
   caption?: string;
   aspect?: GalleryAspectHint;
   focalPosition?: string;
@@ -51,6 +54,7 @@ export interface BlushBlissEventItem {
   imageSrc: string;
   imageAlt?: string;
   mapsUrl: string;
+  showMap?: boolean;
   floraKey: CeremonyFloraKey;
   /** Derived semantic relationship flags (true when bound to main Wedding Details / Venue) */
   isMainWeddingSynced?: boolean;
@@ -60,8 +64,11 @@ export interface BlushBlissEventItem {
 export interface BlushBlissCarouselClip {
   id: string;
   videoSrc: string;
-  posterSrc: string;
-  caption: string;
+  /** Optional editor-only identifier for clip organization; never rendered on the invitation */
+  title?: string;
+  /** Legacy optional fields kept solely for backward compatibility with older saved data */
+  posterSrc?: string;
+  caption?: string;
 }
 
 export interface BlushBlissVenueConfig {

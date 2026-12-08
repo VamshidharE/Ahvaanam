@@ -45,11 +45,11 @@ function FamilyComposition({
     const io = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
-          timer = window.setTimeout(() => setRevealed(true), 180);
+          timer = window.setTimeout(() => setRevealed(true), 60);
           io.disconnect();
         }
       },
-      { rootMargin: "0px 0px -28% 0px" }
+      { rootMargin: "0px 0px -18% 0px" }
     );
     io.observe(el);
     return () => {
@@ -109,7 +109,7 @@ function FamilyComposition({
                 srcSet={side.familyPhotoSrcSet}
                 sizes="(max-width: 767px) 92vw, 490px"
                 alt={side.familyPhotoAlt || side.familyTitle}
-                loading="lazy"
+                loading="eager"
                 decoding="async"
                 fetchPriority="low"
                 width={640}

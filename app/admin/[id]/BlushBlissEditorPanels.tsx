@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
   Eye,
   EyeOff,
   Film,
+  GripVertical,
   Image as ImageIcon,
   MapPin,
   Music,
@@ -60,6 +61,27 @@ export function getBlushBlissByPath(source: any, bindingPath: string, fallback: 
   return cur === null || cur === undefined ? fallback : cur;
 }
 
+async function readImageDimensions(
+  file: File
+): Promise<{ width?: number; height?: number }> {
+  if (!file.type.startsWith("image/")) return {};
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const width = img.naturalWidth > 0 ? img.naturalWidth : undefined;
+      const height = img.naturalHeight > 0 ? img.naturalHeight : undefined;
+      URL.revokeObjectURL(objectUrl);
+      resolve({ width, height });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve({});
+    };
+    img.src = objectUrl;
+  });
+}
+
 function BlushMediaUploadBox({
   label,
   value,
@@ -75,7 +97,7 @@ function BlushMediaUploadBox({
   value?: string;
   accept?: string;
   bindingPath: string;
-  onUploaded: (url: string) => void;
+  onUploaded: (url: string, dims?: { width?: number; height?: number }) => void;
   onClear?: () => void;
   onFocusPreview?: (bindingPath: string) => void;
   activeBindingPath?: string | null;
@@ -89,11 +111,35 @@ function BlushMediaUploadBox({
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    // Validate file type and size using Ahvaanam's upload conventions before uploading
+    const maxBytes = kind === "video" ? 100 * 1024 * 1024 : 25 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      setError(`File too large. Maximum allowed size is ${kind === "video" ? "100 MB" : "25 MB"}.`);
+      if (inputRef.current) inputRef.current.value = "";
+      return;
+    }
+    if (kind === "video" && accept.includes("mp4")) {
+      const lowerName = file.name.toLowerCase();
+      const lowerType = (file.type || "").toLowerCase();
+      const isMp4OrWebm =
+        lowerType === "video/mp4" ||
+        lowerType === "video/webm" ||
+        lowerName.endsWith(".mp4") ||
+        lowerName.endsWith(".webm");
+      if (!isMp4OrWebm) {
+        setError("Unsupported video format. Please upload an MP4 or WebM video.");
+        if (inputRef.current) inputRef.current.value = "";
+        return;
+      }
+    }
+
     setUploading(true);
     setError(null);
     try {
-      const url = await uploadMediaFile(file);
-      onUploaded(url);
+      const dimsPromise = kind === "image" ? readImageDimensions(file) : Promise.resolve({});
+      const [url, dims] = await Promise.all([uploadMediaFile(file), dimsPromise]);
+      onUploaded(url, dims);
     } catch (err: any) {
       setError(err?.message || "Upload failed");
     } finally {
@@ -268,9 +314,197 @@ function FieldRow({
   );
 }
 
+/**
+ * Pointer + Touch + Keyboard Sortable List for Blush & Bliss Wedding Gallery photos.
+ * Uses only the dedicated GripVertical handle (`touch-none`) so mobile scrolling stays smooth.
+ */
+function BlushGallerySortableList({
+  photos,
+  onReorder,
+  onPatchPhoto,
+  onRemovePhoto,
+  onFocusPreview,
+  activeBindingPath,
+}: {
+  photos: any[];
+  onReorder: (nextPhotos: any[]) => void;
+  onPatchPhoto: (index: number, patch: Record<string, any>) => void;
+  onRemovePhoto: (index: number) => void;
+  onFocusPreview: (bindingPath: string) => void;
+  activeBindingPath: string | null;
+}) {
+  const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const dragStateRef = useRef<{
+    fromIdx: number;
+    startY: number;
+    active: boolean;
+  } | null>(null);
+  const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
+  const [dropIdx, setDropIdx] = useState<number | null>(null);
+  const dropIdxRef = useRef<number | null>(null);
+  const photosRef = useRef(photos);
+  photosRef.current = photos;
+  const onReorderRef = useRef(onReorder);
+  onReorderRef.current = onReorder;
+
+  useEffect(() => {
+    const computeTargetIndex = (clientY: number, fallbackIdx: number) => {
+      const nodes = itemRefs.current;
+      for (let i = 0; i < photosRef.current.length; i++) {
+        const node = nodes[i];
+        if (!node) continue;
+        const rect = node.getBoundingClientRect();
+        const midY = rect.top + rect.height / 2;
+        if (clientY < midY) return i;
+      }
+      return Math.max(0, Math.min(photosRef.current.length - 1, fallbackIdx));
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const st = dragStateRef.current;
+      if (!st) return;
+      if (!st.active) {
+        if (Math.abs(e.clientY - st.startY) < 4) return;
+        st.active = true;
+        setDraggingIdx(st.fromIdx);
+      }
+      const nextTarget = computeTargetIndex(e.clientY, photosRef.current.length - 1);
+      if (dropIdxRef.current !== nextTarget) {
+        dropIdxRef.current = nextTarget;
+        setDropIdx(nextTarget);
+      }
+    };
+
+    const finishDrag = () => {
+      const st = dragStateRef.current;
+      if (!st) return;
+      const from = st.fromIdx;
+      const to = dropIdxRef.current;
+      const wasActive = st.active;
+      dragStateRef.current = null;
+      dropIdxRef.current = null;
+      setDraggingIdx(null);
+      setDropIdx(null);
+
+      if (wasActive && to !== null && to !== from && from >= 0 && to < photosRef.current.length) {
+        const next = [...photosRef.current];
+        const [moved] = next.splice(from, 1);
+        next.splice(to, 0, moved);
+        onReorderRef.current(next);
+      }
+    };
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", finishDrag);
+    window.addEventListener("pointercancel", finishDrag);
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", finishDrag);
+      window.removeEventListener("pointercancel", finishDrag);
+    };
+  }, []);
+
+  const handleKeyboardReorder = (idx: number, e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    const target = e.key === "ArrowUp" ? idx - 1 : idx + 1;
+    if (target < 0 || target >= photos.length) return;
+    const next = [...photos];
+    const [moved] = next.splice(idx, 1);
+    next.splice(target, 0, moved);
+    onReorder(next);
+  };
+
+  return (
+    <div className="space-y-2.5">
+      {photos.map((photo, idx) => {
+        const isDragging = draggingIdx === idx;
+        const isDropBefore =
+          draggingIdx !== null && dropIdx === idx && draggingIdx > idx;
+        const isDropAfter =
+          draggingIdx !== null && dropIdx === idx && draggingIdx < idx;
+
+        return (
+          <div
+            key={photo.id || idx}
+            ref={(el) => {
+              itemRefs.current[idx] = el;
+            }}
+            className={`relative rounded-xl border p-2.5 bg-white transition-all duration-150 ${
+              isDragging
+                ? "border-[#6B2737] bg-[#FAF9F6] ring-2 ring-[#6B2737]/25 shadow-md opacity-90 z-10 scale-[1.01]"
+                : "border-zinc-200"
+            } ${
+              isDropBefore
+                ? "border-t-2 border-t-[#C49B27]"
+                : isDropAfter
+                ? "border-b-2 border-b-[#C49B27]"
+                : ""
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label={`Drag to reorder Photo ${idx + 1} (or use Up/Down arrow keys)`}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    dragStateRef.current = {
+                      fromIdx: idx,
+                      startY: e.clientY,
+                      active: false,
+                    };
+                    dropIdxRef.current = idx;
+                  }}
+                  onKeyDown={(e) => handleKeyboardReorder(idx, e)}
+                  className="touch-none inline-flex items-center justify-center rounded-md p-1 text-zinc-400 hover:text-[#6B2737] hover:bg-zinc-100 cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-[#C49B27]"
+                >
+                  <GripVertical size={14} />
+                </button>
+                <span className="text-xs font-bold text-[#6B2737]">
+                  Photo {idx + 1}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                aria-label={`Remove Photo ${idx + 1}`}
+                onClick={() => onRemovePhoto(idx)}
+                className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2 py-1 text-[10px] font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
+              >
+                <Trash2 size={11} />
+                Remove
+              </button>
+            </div>
+
+            <BlushMediaUploadBox
+              label={`Photo ${idx + 1}`}
+              value={String(photo.src || "")}
+              bindingPath={`gallery.photos.${idx}.src`}
+              onUploaded={(url, dims) =>
+                onPatchPhoto(idx, {
+                  src: url,
+                  fullSrc: url,
+                  srcSet: undefined,
+                  ...(dims?.width && dims?.height
+                    ? { width: dims.width, height: dims.height }
+                    : { width: undefined, height: undefined }),
+                })
+              }
+              onFocusPreview={onFocusPreview}
+              activeBindingPath={activeBindingPath}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 interface BlushBlissEditorPanelsProps {
   sectionId: string;
   data: any;
+  clientEmail?: string;
   updateInvitationData: (updater: (prev: any) => any) => void;
   activeBindingPath: string | null;
   onFocusPreview: (bindingPath: string) => void;
@@ -280,6 +514,7 @@ interface BlushBlissEditorPanelsProps {
 export function BlushBlissEditorPanels({
   sectionId,
   data,
+  clientEmail,
   updateInvitationData,
   activeBindingPath,
   onFocusPreview,
@@ -1045,6 +1280,24 @@ export function BlushBlissEditorPanels({
                   )}
                 </div>
 
+                <div className="flex items-center justify-between rounded-xl border border-zinc-200 bg-[#FAF9F6] px-3 py-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#241E1C]">
+                    <MapPin size={12} className="text-[#6B2737]" />
+                    Map Button on Card
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => patchEv({ showMap: !(ev.showMap !== false) })}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                      ev.showMap !== false
+                        ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                        : "bg-zinc-50 border-zinc-200 text-zinc-500"
+                    }`}
+                  >
+                    {ev.showMap !== false ? "Enabled" : "Disabled"}
+                  </button>
+                </div>
+
                 <BlushMediaUploadBox
                   label="Event Photograph"
                   value={String(ev.imageSrc || "")}
@@ -1074,17 +1327,25 @@ export function BlushBlissEditorPanels({
       setGalleryUploading(true);
       setGalleryError(null);
       try {
-        const uploadedUrls = await Promise.all(files.map((f) => uploadMediaFile(f)));
+        const uploaded = await Promise.all(
+          files.map(async (f) => {
+            const [url, dims] = await Promise.all([
+              uploadMediaFile(f),
+              readImageDimensions(f),
+            ]);
+            return { url, dims };
+          })
+        );
         const nextPhotos = [
           ...photos,
-          ...uploadedUrls.map((url, idx) => ({
+          ...uploaded.map(({ url, dims }, idx) => ({
             id: `gal-${Date.now()}-${idx}`,
             src: url,
             fullSrc: url,
             alt: `Wedding photograph ${photos.length + idx + 1}`,
-            caption: "",
-            aspect: "portrait",
-            focalPosition: "50% 50%",
+            ...(dims.width && dims.height
+              ? { width: dims.width, height: dims.height }
+              : {}),
           })),
         ];
         setField("gallery.photos", nextPhotos);
@@ -1094,14 +1355,6 @@ export function BlushBlissEditorPanels({
         setGalleryUploading(false);
         if (galleryMultiInputRef.current) galleryMultiInputRef.current.value = "";
       }
-    };
-
-    const movePhoto = (index: number, dir: -1 | 1) => {
-      const targetIdx = index + dir;
-      if (targetIdx < 0 || targetIdx >= photos.length) return;
-      const next = [...photos];
-      [next[index], next[targetIdx]] = [next[targetIdx], next[index]];
-      setField("gallery.photos", next);
     };
 
     return (
@@ -1148,9 +1401,14 @@ export function BlushBlissEditorPanels({
         />
 
         <div className="flex items-center justify-between pt-2">
-          <span className="text-[10px] font-bold uppercase tracking-[1px] text-[#241E1C]/65">
-            Photographs ({photos.length})
-          </span>
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-[1px] text-[#241E1C]/65">
+              Photographs ({photos.length})
+            </span>
+            <p className="text-[10px] text-zinc-400">
+              Drag handle to reorder · Natural ratios preserved automatically
+            </p>
+          </div>
           <div>
             <input
               ref={galleryMultiInputRef}
@@ -1173,90 +1431,23 @@ export function BlushBlissEditorPanels({
         </div>
         {galleryError && <p className="text-[11px] text-red-600 font-semibold">{galleryError}</p>}
 
-        <div className="space-y-3">
-          {photos.map((photo, idx) => {
-            const patchPhoto = (patch: Record<string, any>) => {
-              const next = [...photos];
-              next[idx] = { ...next[idx], ...patch };
-              setField("gallery.photos", next);
-            };
-            return (
-              <div
-                key={photo.id || idx}
-                className="rounded-xl border border-zinc-200 p-3 space-y-2.5 bg-white"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#6B2737]">
-                    Photo {idx + 1}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => movePhoto(idx, -1)}
-                      disabled={idx === 0}
-                      className="p-1 rounded border border-zinc-200 disabled:opacity-30 cursor-pointer"
-                    >
-                      <ArrowUp size={11} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => movePhoto(idx, 1)}
-                      disabled={idx === photos.length - 1}
-                      className="p-1 rounded border border-zinc-200 disabled:opacity-30 cursor-pointer"
-                    >
-                      <ArrowDown size={11} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setField(
-                          "gallery.photos",
-                          photos.filter((_, i) => i !== idx)
-                        )
-                      }
-                      className="p-1 rounded border border-red-200 text-red-600 hover:bg-red-50 cursor-pointer"
-                    >
-                      <Trash2 size={11} />
-                    </button>
-                  </div>
-                </div>
-
-                <BlushMediaUploadBox
-                  label={`Photo ${idx + 1} Source`}
-                  value={String(photo.src || "")}
-                  bindingPath={`gallery.photos.${idx}.src`}
-                  onUploaded={(url) => patchPhoto({ src: url, fullSrc: url, srcSet: undefined })}
-                  onFocusPreview={onFocusPreview}
-                  activeBindingPath={activeBindingPath}
-                />
-
-                <div className="grid grid-cols-2 gap-2">
-                  <FieldRow
-                    label="Caption"
-                    bindingPath={`gallery.photos.${idx}.caption`}
-                    value={String(photo.caption || "")}
-                    onChange={(v) => patchPhoto({ caption: v })}
-                    activeBindingPath={activeBindingPath}
-                  />
-                  <div className="flex flex-col gap-1">
-                    <label className="text-[10px] uppercase font-bold text-[#241E1C]/60 tracking-[0.8px]">
-                      Focal Position
-                    </label>
-                    <select
-                      value={String(photo.focalPosition || "50% 50%")}
-                      onChange={(e) => patchPhoto({ focalPosition: e.target.value })}
-                      className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs text-[#241E1C] outline-none"
-                    >
-                      <option value="50% 25%">Top Center</option>
-                      <option value="50% 50%">Center</option>
-                      <option value="50% 75%">Bottom Center</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <BlushGallerySortableList
+          photos={photos}
+          onReorder={(next) => setField("gallery.photos", next)}
+          onPatchPhoto={(idx, patch) => {
+            const next = [...photos];
+            next[idx] = { ...next[idx], ...patch };
+            setField("gallery.photos", next);
+          }}
+          onRemovePhoto={(idx) =>
+            setField(
+              "gallery.photos",
+              photos.filter((_, i) => i !== idx)
+            )
+          }
+          onFocusPreview={onFocusPreview}
+          activeBindingPath={activeBindingPath}
+        />
       </div>
     );
   }
@@ -1600,9 +1791,8 @@ export function BlushBlissEditorPanels({
                 ...clips,
                 {
                   id: `clip-${Date.now()}`,
+                  title: `Clip ${clips.length + 1}`,
                   videoSrc: "",
-                  posterSrc: "/templates/blush-bliss/video/posters/carousel-1.webp",
-                  caption: `Clip ${clips.length + 1}`,
                 },
               ])
             }
@@ -1619,6 +1809,7 @@ export function BlushBlissEditorPanels({
               next[idx] = { ...next[idx], ...patch };
               setField("closing.carouselClips", next);
             };
+            const clipHeading = clip.title || `Clip ${idx + 1}`;
             return (
               <div
                 key={clip.id || idx}
@@ -1626,13 +1817,14 @@ export function BlushBlissEditorPanels({
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-[#6B2737]">
-                    Clip {idx + 1}: {clip.caption || "Backdrop"}
+                    Clip {idx + 1}: {clipHeading}
                   </span>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => moveClip(idx, -1)}
                       disabled={idx === 0}
+                      aria-label={`Move Clip ${idx + 1} up`}
                       className="p-1 rounded border border-zinc-200 disabled:opacity-30 cursor-pointer"
                     >
                       <ArrowUp size={11} />
@@ -1641,6 +1833,7 @@ export function BlushBlissEditorPanels({
                       type="button"
                       onClick={() => moveClip(idx, 1)}
                       disabled={idx === clips.length - 1}
+                      aria-label={`Move Clip ${idx + 1} down`}
                       className="p-1 rounded border border-zinc-200 disabled:opacity-30 cursor-pointer"
                     >
                       <ArrowDown size={11} />
@@ -1653,6 +1846,7 @@ export function BlushBlissEditorPanels({
                           clips.filter((_, i) => i !== idx)
                         )
                       }
+                      aria-label={`Remove Clip ${idx + 1}`}
                       className="p-1 rounded border border-red-200 text-red-600 hover:bg-red-50 cursor-pointer"
                     >
                       <Trash2 size={11} />
@@ -1660,29 +1854,23 @@ export function BlushBlissEditorPanels({
                   </div>
                 </div>
 
+                <FieldRow
+                  label="Clip Identifier (Editor Only)"
+                  bindingPath={`closing.carouselClips.${idx}.title`}
+                  value={String(clip.title || "")}
+                  onChange={(v) => patchClip({ title: v })}
+                  placeholder={`Clip ${idx + 1}`}
+                  helperText="For editor organization only — never displayed on the invitation."
+                  activeBindingPath={activeBindingPath}
+                />
+
                 <BlushMediaUploadBox
                   label="Video File (MP4 / WebM)"
                   kind="video"
-                  accept="video/*"
+                  accept="video/mp4,video/webm,.mp4,.webm"
                   value={String(clip.videoSrc || "")}
                   bindingPath={`closing.carouselClips.${idx}.videoSrc`}
                   onUploaded={(url) => patchClip({ videoSrc: url })}
-                  activeBindingPath={activeBindingPath}
-                />
-
-                <BlushMediaUploadBox
-                  label="Poster Fallback Image"
-                  value={String(clip.posterSrc || "")}
-                  bindingPath={`closing.carouselClips.${idx}.posterSrc`}
-                  onUploaded={(url) => patchClip({ posterSrc: url })}
-                  activeBindingPath={activeBindingPath}
-                />
-
-                <FieldRow
-                  label="Clip Caption"
-                  bindingPath={`closing.carouselClips.${idx}.caption`}
-                  value={String(clip.caption || "")}
-                  onChange={(v) => patchClip({ caption: v })}
                   activeBindingPath={activeBindingPath}
                 />
               </div>
@@ -1694,6 +1882,10 @@ export function BlushBlissEditorPanels({
   }
 
   if (sectionId === "settings") {
+    const clientEmailVal = String(clientEmail ?? (data as any)?.clientEmail ?? "");
+    const trimmedEmail = clientEmailVal.trim();
+    const hasEmailError =
+      trimmedEmail.length > 0 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail);
     const sectionsFlags = val("sections", defaults.sections) || {};
     const middleOrder: string[] = (
       Array.isArray(val("sectionOrder", defaults.sectionOrder))
@@ -1730,6 +1922,52 @@ export function BlushBlissEditorPanels({
 
     return (
       <div className="space-y-4">
+        {/* Assigned Client Email (reuses existing Ahvaanam client linking & Resend publish workflow) */}
+        <div className="flex flex-col gap-1.5 w-full bg-[#FAF9F6] p-3.5 border border-zinc-200/80 rounded-xl">
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="blush-bliss-client-email"
+              className="text-[9px] uppercase font-bold text-[#241E1C]/65 tracking-[1.5px]"
+            >
+              Assigned Client Email
+            </label>
+            <span className="text-[9px] text-[#C49B27] font-semibold">
+              Links to Client Dashboard
+            </span>
+          </div>
+          <input
+            id="blush-bliss-client-email"
+            type="email"
+            placeholder="e.g. client@example.com"
+            value={clientEmailVal}
+            onChange={(e) => {
+              const nextEmail = e.target.value;
+              updateInvitationData((prev: any) => {
+                const next = { ...prev, clientEmail: nextEmail };
+                if (next.config) {
+                  next.config = { ...next.config, clientEmail: nextEmail };
+                }
+                return next;
+              });
+            }}
+            aria-invalid={hasEmailError}
+            className={`bg-white border rounded-xl px-4 py-2 text-xs text-[#241E1C] outline-none font-medium w-full ${
+              hasEmailError
+                ? "border-red-400 focus:border-red-500"
+                : "border-zinc-200 focus:border-[#C49B27]"
+            }`}
+          />
+          {hasEmailError ? (
+            <p className="text-[10px] font-semibold text-red-600 mt-0.5">
+              Please enter a valid client email address (e.g. name@domain.com).
+            </p>
+          ) : (
+            <p className="text-[10px] text-zinc-500 mt-0.5 leading-snug">
+              The user with this email automatically sees this invitation in their dashboard and receives the Resend notification email once published.
+            </p>
+          )}
+        </div>
+
         <div className="rounded-xl border border-zinc-200 p-3 space-y-2 bg-white">
           <p className="text-[10px] font-bold uppercase tracking-[1px] text-[#6B2737]">
             Section Visibility

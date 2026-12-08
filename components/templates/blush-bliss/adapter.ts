@@ -217,6 +217,7 @@ export function mapInvitationConfigToBlushBliss(
       mapsUrl: isMainVenueSynced
         ? mainMapsUrl
         : nonEmpty(ev?.mapsUrl || ev?.mapsLink, mainMapsUrl),
+      showMap: ev?.showMap !== false,
       floraKey,
       isMainWeddingSynced,
       isMainVenueSynced,
@@ -251,22 +252,18 @@ export function mapInvitationConfigToBlushBliss(
           src: p,
           fullSrc: p,
           alt: `Wedding photograph ${idx + 1}`,
-          aspect: "portrait" as const,
-          focalPosition: "50% 50%",
         };
       }
       const isDefaultSrc = defaults.gallery.photos.some((d) => d.src === p.src);
+      const w = typeof p.width === "number" && p.width > 0 ? Math.round(p.width) : undefined;
+      const h = typeof p.height === "number" && p.height > 0 ? Math.round(p.height) : undefined;
       return {
         id: String(p.id || `gal-${idx}`),
         src: String(p.src),
         srcSet: isDefaultSrc ? p.srcSet : undefined,
         fullSrc: nonEmpty(p.fullSrc, String(p.src)),
-        alt: nonEmpty(p.alt || p.caption, `Wedding moment ${idx + 1}`),
-        caption: p.caption !== undefined ? String(p.caption) : undefined,
-        aspect: (["portrait", "landscape", "square", "tall"].includes(p.aspect)
-          ? p.aspect
-          : "portrait") as BlushBlissGalleryPhoto["aspect"],
-        focalPosition: nonEmpty(p.focalPosition, "50% 50%"),
+        alt: nonEmpty(p.alt, `Wedding moment ${idx + 1}`),
+        ...(w && h ? { width: w, height: h } : {}),
       };
     });
 
@@ -281,11 +278,8 @@ export function mapInvitationConfigToBlushBliss(
     .map((c, idx) => ({
       id: String(c.id || `clip-${idx}`),
       videoSrc: String(c.videoSrc || ""),
-      posterSrc: nonEmpty(
-        c.posterSrc,
-        "/templates/blush-bliss/video/posters/carousel-1.webp"
-      ),
-      caption: nonEmpty(c.caption, `Moment ${idx + 1}`),
+      ...(c.title ? { title: String(c.title) } : {}),
+      ...(c.posterSrc ? { posterSrc: String(c.posterSrc) } : {}),
     }));
 
   // 7. Section visibility & order
