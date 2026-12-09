@@ -24,10 +24,12 @@ export function AhvaanamFooter() {
 
   const storageKey = `ahvaanam-invitation-rating-${clientId || "demo"}`;
   const feedbackStorageKey = `ahvaanam-invitation-feedback-${clientId || "demo"}`;
+  const feedbackIdStorageKey = `ahvaanam-invitation-feedback-id-${clientId || "demo"}`;
   const deviceKey = "ahvaanam_device_token";
 
   const footerRef = useRef<HTMLElement>(null);
   const starRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const pendingRatingRequestRef = useRef<Promise<string | null> | null>(null);
   const [selectedRating, setSelectedRating] = useState<number | null>(null);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
   const [justSelected, setJustSelected] = useState(false);
@@ -61,10 +63,14 @@ export function AhvaanamFooter() {
       if (savedFb === "submitted") {
         setFeedbackSubmitted(true);
       }
+      const savedFbId = window.localStorage.getItem(feedbackIdStorageKey);
+      if (savedFbId) {
+        setFeedbackId(savedFbId);
+      }
     } catch {
       // ignore storage errors
     }
-  }, [storageKey, feedbackStorageKey]);
+  }, [storageKey, feedbackStorageKey, feedbackIdStorageKey]);
 
   const [footerVisible, setFooterVisible] = useState(isEditorPreview);
 
@@ -107,26 +113,51 @@ export function AhvaanamFooter() {
         return;
       }
 
-      try {
-        const deviceId = getOrCreateDeviceId();
-        const res = await fetch(`/api/invitation/${clientId}/feedback`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            deviceId,
-            rating: value,
-            ...(feedbackId ? { feedbackId } : {}),
-          }),
-        });
-        const json = await res.json().catch(() => null);
-        if (res.ok && json?.feedback?.id) {
-          setFeedbackId(String(json.feedback.id));
+      const reqPromise = (async (): Promise<string | null> => {
+        try {
+          if (pendingRatingRequestRef.current) {
+            await pendingRatingRequestRef.current;
+          }
+          const deviceId = getOrCreateDeviceId();
+          const currentFbId =
+            feedbackId ||
+            (() => {
+              try {
+                return window.localStorage.getItem(feedbackIdStorageKey);
+              } catch {
+                return null;
+              }
+            })();
+          const res = await fetch(`/api/invitation/${clientId}/feedback`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              deviceId,
+              rating: value,
+              ...(currentFbId ? { feedbackId: currentFbId } : {}),
+            }),
+          });
+          const json = await res.json().catch(() => null);
+          if (res.ok && json?.feedback?.id) {
+            const nextId = String(json.feedback.id);
+            setFeedbackId(nextId);
+            try {
+              window.localStorage.setItem(feedbackIdStorageKey, nextId);
+            } catch {
+              // ignore
+            }
+            return nextId;
+          }
+        } catch {
+          // Ignore transient network errors
         }
-      } catch {
-        // Ignore transient network errors
-      }
+        return null;
+      })();
+
+      pendingRatingRequestRef.current = reqPromise;
+      await reqPromise;
     },
-    [clientId, feedbackId, feedbackSubmitted, isLocalOrDemo, storageKey]
+    [clientId, feedbackId, feedbackIdStorageKey, feedbackSubmitted, isLocalOrDemo, storageKey]
   );
 
   const handleFeedbackSubmit = useCallback(
@@ -138,7 +169,20 @@ export function AhvaanamFooter() {
       setIsSendingFeedback(true);
       try {
         if (!isLocalOrDemo) {
+          const awaitedId = pendingRatingRequestRef.current
+            ? await pendingRatingRequestRef.current
+            : null;
           const deviceId = getOrCreateDeviceId();
+          const currentFbId =
+            awaitedId ||
+            feedbackId ||
+            (() => {
+              try {
+                return window.localStorage.getItem(feedbackIdStorageKey);
+              } catch {
+                return null;
+              }
+            })();
           const res = await fetch(`/api/invitation/${clientId}/feedback`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -146,12 +190,18 @@ export function AhvaanamFooter() {
               deviceId,
               rating: selectedRating || 5,
               feedback: trimmed,
-              ...(feedbackId ? { feedbackId } : {}),
+              ...(currentFbId ? { feedbackId: currentFbId } : {}),
             }),
           });
           const json = await res.json().catch(() => null);
           if (res.ok && json?.feedback?.id) {
-            setFeedbackId(String(json.feedback.id));
+            const nextId = String(json.feedback.id);
+            setFeedbackId(nextId);
+            try {
+              window.localStorage.setItem(feedbackIdStorageKey, nextId);
+            } catch {
+              // ignore
+            }
           }
         }
         try {
@@ -168,6 +218,7 @@ export function AhvaanamFooter() {
     [
       clientId,
       feedbackId,
+      feedbackIdStorageKey,
       feedbackStorageKey,
       feedbackText,
       isLocalOrDemo,
@@ -324,7 +375,7 @@ export function AhvaanamFooter() {
                 placeholder="Share a wish or feedback... (optional)"
                 value={feedbackText}
                 onChange={(e) => setFeedbackText(e.target.value)}
-                maxLength={200}
+                maxLength={1000}
                 className="flex-1 rounded-full border border-[#C49B27]/55 bg-[#2D1D24]/92 px-4 py-2 text-xs text-[#FBF5F2] placeholder-[#E2CEB8]/65 shadow-inner outline-none transition-colors focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37]/60 font-serif-editorial"
               />
               <button

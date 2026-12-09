@@ -1,8 +1,23 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { getInvitationById, getAdminDb } from "@/lib/db";
 import { isAdminUser } from "@/lib/auth/isAdmin";
 import { slugSchema } from "@/lib/validation";
+
+function getClientFingerprint(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for") || "";
+  const ip = forwarded.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "";
+  const ua = request.headers.get("user-agent") || "";
+  if (!ip && !ua) return "";
+  return crypto.createHash("sha256").update(`${ip}|${ua}`).digest("hex").slice(0, 24);
+}
+
+function getCookieDeviceId(request: Request): string {
+  const cookieHeader = request.headers.get("cookie") || "";
+  const match = cookieHeader.match(/(?:^|;\s*)ahvaanam_fb_dev=([^;]+)/);
+  return match ? decodeURIComponent(match[1]).trim() : "";
+}
 
 export async function POST(
   request: Request,
@@ -44,7 +59,13 @@ export async function POST(
     const guestPhone = typeof body.phone === "string" && body.phone.trim() ? body.phone.trim() : null;
 
     const targetId = body.id || body.feedbackId;
-    const deviceId = typeof body.deviceId === "string" ? body.deviceId.trim() : (typeof body.sessionId === "string" ? body.sessionId.trim() : "");
+    const cookieDeviceId = getCookieDeviceId(request);
+    const deviceId =
+      (typeof body.deviceId === "string" && body.deviceId.trim()) ||
+      (typeof body.sessionId === "string" && body.sessionId.trim()) ||
+      cookieDeviceId ||
+      `dev_${crypto.randomUUID()}`;
+    const ipUaHash = getClientFingerprint(request);
 
     const currentConfig = invite.config || {};
     const existingFeedbacks: any[] = Array.isArray(currentConfig._feedbacks) ? [...currentConfig._feedbacks] : [];
@@ -56,6 +77,12 @@ export async function POST(
     }
     if (matchedIndex === -1 && deviceId) {
       matchedIndex = existingFeedbacks.findIndex((f: any) => f.deviceId && f.deviceId === deviceId);
+    }
+    if (matchedIndex === -1 && cookieDeviceId) {
+      matchedIndex = existingFeedbacks.findIndex((f: any) => f.deviceId && f.deviceId === cookieDeviceId);
+    }
+    if (matchedIndex === -1 && ipUaHash) {
+      matchedIndex = existingFeedbacks.findIndex((f: any) => f.ipUaHash && f.ipUaHash === ipUaHash);
     }
 
     const isUpdate = matchedIndex !== -1 || (typeof targetId === "string" && targetId.trim().length > 0);
@@ -106,6 +133,7 @@ export async function POST(
         ...existingFeedbacks[matchedIndex],
         id: dbFeedbackId || existingFeedbacks[matchedIndex].id,
         deviceId: deviceId || existingFeedbacks[matchedIndex].deviceId || null,
+        ipUaHash: ipUaHash || existingFeedbacks[matchedIndex].ipUaHash || null,
         rating,
         feedback: feedbackText,
         guestName,
@@ -118,6 +146,7 @@ export async function POST(
       returnedEntry = {
         id: resolvedId,
         deviceId: deviceId || null,
+        ipUaHash: ipUaHash || null,
         rating,
         feedback: feedbackText,
         guestName,
@@ -129,6 +158,7 @@ export async function POST(
       returnedEntry = {
         id: dbFeedbackId || `fb_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
         deviceId: deviceId || null,
+        ipUaHash: ipUaHash || null,
         rating,
         feedback: feedbackText,
         guestName,
@@ -145,7 +175,16 @@ export async function POST(
       }
     }).eq("id", id);
 
-    return NextResponse.json({ success: true, feedback: returnedEntry });
+    const res = NextResponse.json({ success: true, feedback: returnedEntry });
+    if (deviceId && !cookieDeviceId) {
+      res.cookies.set("ahvaanam_fb_dev", deviceId, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 24 * 365,
+      });
+    }
+    return res;
   } catch (error: any) {
     return NextResponse.json({ error: error.message || "Failed to submit feedback" }, { status: 500 });
   }
