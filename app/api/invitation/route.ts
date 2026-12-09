@@ -232,7 +232,9 @@ export async function GET() {
       };
     });
 
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, {
+      headers: { "Cache-Control": "no-store, max-age=0" },
+    });
   } catch (error) {
     return NextResponse.json({ error: "Failed to fetch invitation profiles" }, { status: 500 });
   }
