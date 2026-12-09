@@ -51,9 +51,9 @@ export const ButterflyCompanion: React.FC = () => {
       return;
     }
 
-    // Adaptive pixel ratio: Desktop up to 2.0; Mobile capped at 1.25 for smooth fill-rate
+    // Adaptive pixel ratio: Desktop up to 1.5; Mobile capped at 1.25 for smooth fill-rate
     const getTargetPixelRatio = (mob: boolean) =>
-      mob ? Math.min(window.devicePixelRatio || 1, 1.25) : Math.min(window.devicePixelRatio || 1, 2);
+      mob ? Math.min(window.devicePixelRatio || 1, 1.25) : Math.min(window.devicePixelRatio || 1, 1.5);
 
     renderer.setSize(width, height);
     renderer.setPixelRatio(getTargetPixelRatio(isMobile));

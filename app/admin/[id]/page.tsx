@@ -1323,6 +1323,30 @@ function AdminPortalContent({ clientId }: { clientId: string }) {
               className="w-4 h-4 rounded text-[#C49B27] accent-[#C49B27] cursor-pointer"
             />
           </div>
+
+          {(isGopuram || isPelliPandiri) && (
+            <div className="flex items-center justify-between bg-[#FAF9F6] p-3 border border-zinc-200/50 rounded-xl w-full">
+              <label htmlFor="butterfly-enabled" className="text-xs font-semibold text-[#241E1C]/80 cursor-pointer">
+                Enable 3D Butterfly Companion
+              </label>
+              <input
+                type="checkbox"
+                id="butterfly-enabled"
+                checked={data.hero?.showButterfly !== false}
+                onChange={(e) => {
+                  const val = e.target.checked;
+                  updateInvitationData((prev: any) => {
+                    const next = { ...prev };
+                    const target = next.config || next;
+                    if (!target.hero) target.hero = { enabled: true };
+                    target.hero = { ...target.hero, showButterfly: val };
+                    return next;
+                  });
+                }}
+                className="w-4 h-4 rounded text-[#C49B27] accent-[#C49B27] cursor-pointer"
+              />
+            </div>
+          )}
         </div>
 
         {/* Reorder sections widget */}

@@ -142,6 +142,7 @@ export interface GopuramData {
   sectionOrder: string[];
   sections: {
     showHero: boolean;
+    showButterfly?: boolean;
     showCouple: boolean;
     showEvents: boolean;
     showVideo: boolean;
@@ -556,6 +557,7 @@ export function mapInvitationConfigToGopuram(rawPayload: any, clientId: string =
     sectionOrder,
     sections: {
       showHero: config.hero?.enabled !== false,
+      showButterfly: config.hero?.showButterfly !== false,
       showCouple: config.couple?.enabled !== false,
       showEvents: config.events ? config.events.length > 0 : true,
       showVideo: config.story?.enabled !== false,

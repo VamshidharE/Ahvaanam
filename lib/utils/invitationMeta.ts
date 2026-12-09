@@ -52,14 +52,27 @@ export async function getInvitationMeta(id: string): Promise<InvitationPreviewMe
     const isWrapped = raw && "category" in raw && "config" in raw;
     const config = isWrapped ? raw.config : (raw || {});
     const category = (isWrapped ? raw.category : config.category) || "wedding";
+    const themeId = (isWrapped ? raw.themeId : config.themeId) || config.themeId || "rose-mandap";
+    const isBlushBliss = themeId === "blush-bliss";
     const categoryTitle = CATEGORY_TITLES[category.toLowerCase()] || "Special Celebration";
 
     // Primary side order
-    const primarySide = config.couple?.primarySide || config.primarySide || "groom";
+    const primarySide =
+      config.couple?.primarySide || config.primarySide || (isBlushBliss ? "bride" : "groom");
 
-    // Groom and Bride extraction
-    const rawGroom = config.couple?.groom?.name || config.groom?.name || config.groom || "";
-    const rawBride = config.couple?.bride?.name || config.bride?.name || config.bride || "";
+    // Groom and Bride extraction (Blush & Bliss stores couple full names in `firstName` and hero surname strip in `name`)
+    const rawGroom =
+      (isBlushBliss ? config.couple?.groom?.firstName : undefined) ||
+      config.couple?.groom?.name ||
+      config.groom?.name ||
+      config.groom ||
+      "";
+    const rawBride =
+      (isBlushBliss ? config.couple?.bride?.firstName : undefined) ||
+      config.couple?.bride?.name ||
+      config.bride?.name ||
+      config.bride ||
+      "";
     const groom = rawGroom && rawGroom.toLowerCase() !== "host" && rawGroom.toLowerCase() !== "groom" ? rawGroom : "Aarav";
     const bride = rawBride && rawBride.toLowerCase() !== "guest" && rawBride.toLowerCase() !== "bride" ? rawBride : "Ananya";
 

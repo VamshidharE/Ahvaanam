@@ -40,6 +40,7 @@ export function createBlushBlissDefaults() {
       enabled: true,
       coupleCutout: "/templates/blush-bliss/cutouts/hero-couple.webp",
       showOpeningCurtain: true,
+      showButterfly: true,
       rsvpButtonLabel: "RSVP Now",
     },
     couple: {

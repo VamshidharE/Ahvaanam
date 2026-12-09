@@ -13,7 +13,8 @@ interface OpeningCurtainProps {
  * using pure GPU-composited transform (zero Framer Motion bundle overhead).
  */
 export function OpeningCurtain({ onComplete }: OpeningCurtainProps) {
-  const { isEditorPreview, data } = useBlushBliss();
+  const { isEditorPreview, data, clientId } = useBlushBliss();
+  const isAkhilaSaiganesh = clientId === "akhila-saiganesh";
   const shouldSkip = isEditorPreview || !data.hero.showOpeningCurtain;
   const [phase, setPhase] = useState<"counting" | "exiting" | "done">(
     shouldSkip ? "done" : "counting"
@@ -34,8 +35,8 @@ export function OpeningCurtain({ onComplete }: OpeningCurtainProps) {
     }
 
     let rafId = 0;
-    const countDuration = 680;
-    const holdDuration = 820;
+    const countDuration = isAkhilaSaiganesh ? 1050 : 680;
+    const holdDuration = isAkhilaSaiganesh ? 1200 : 820;
     const exitDuration = 680;
     const start = performance.now();
 
@@ -64,7 +65,7 @@ export function OpeningCurtain({ onComplete }: OpeningCurtainProps) {
       window.clearTimeout(exitTimer);
       window.clearTimeout(doneTimer);
     };
-  }, [shouldSkip, onComplete]);
+  }, [shouldSkip, onComplete, isAkhilaSaiganesh]);
 
   if (shouldSkip || phase === "done") return null;
 
@@ -95,6 +96,19 @@ export function OpeningCurtain({ onComplete }: OpeningCurtainProps) {
       </div>
 
       <div className="relative flex flex-col items-center">
+        {isAkhilaSaiganesh && (
+          <video
+            src="/templates/blush-bliss/video/akhila-saiganesh-open.webm"
+            autoPlay
+            muted
+            playsInline
+            loop
+            preload="auto"
+            aria-hidden="true"
+            className="mb-3 h-[210px] sm:h-[260px] w-auto object-contain pointer-events-none select-none drop-shadow-[0_12px_28px_rgba(0,0,0,0.45)]"
+          />
+        )}
+
         <div className="w-24 h-24 rounded-full border border-[#E6B8C0]/25 flex items-center justify-center relative">
           <div
             className="absolute inset-0 rounded-full border-t border-[#E6B8C0] animate-spin"

@@ -39,7 +39,7 @@ export default function PelliPandiriTemplate({
       />
       <div className="pelli-pandiri-root min-h-screen bg-[#d38d38] text-white selection:bg-[#c49a45] selection:text-black relative font-montserrat">
         {/* Interactive 3D Butterfly */}
-        <ButterflyCompanion />
+        {data.sections.showButterfly !== false && <ButterflyCompanion />}
 
         {/* Floating Background Audio Player */}
         <AmbientAudio />

@@ -339,6 +339,7 @@ export function mapInvitationConfigToBlushBliss(
       enabled: config.hero?.enabled !== false,
       coupleCutout: nonEmpty(config.hero?.coupleCutout, defaults.hero.coupleCutout),
       showOpeningCurtain: config.hero?.showOpeningCurtain !== false,
+      showButterfly: config.hero?.showButterfly !== false,
       rsvpButtonLabel: nonEmpty(
         config.hero?.rsvpButtonLabel,
         defaults.hero.rsvpButtonLabel

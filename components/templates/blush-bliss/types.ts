@@ -123,6 +123,7 @@ export interface BlushBlissNormalizedData {
     enabled: boolean;
     coupleCutout: string;
     showOpeningCurtain: boolean;
+    showButterfly: boolean;
     rsvpButtonLabel: string;
   };
   families: {

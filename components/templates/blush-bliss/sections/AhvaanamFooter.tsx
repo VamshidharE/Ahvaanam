@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Star } from "lucide-react";
+import { Check, Send, Star } from "lucide-react";
 import { BotanicalOutline } from "../motion/BotanicalOutline";
 import { useBlushBliss } from "../context";
 
@@ -23,6 +23,7 @@ export function AhvaanamFooter() {
     isEditorPreview;
 
   const storageKey = `ahvaanam-invitation-rating-${clientId || "demo"}`;
+  const feedbackStorageKey = `ahvaanam-invitation-feedback-${clientId || "demo"}`;
   const deviceKey = "ahvaanam_device_token";
 
   const footerRef = useRef<HTMLElement>(null);
@@ -30,22 +31,40 @@ export function AhvaanamFooter() {
   const [selectedRating, setSelectedRating] = useState<number | null>(null);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
   const [justSelected, setJustSelected] = useState(false);
-  const [persistedToServer, setPersistedToServer] = useState(false);
+  const [feedbackId, setFeedbackId] = useState<string | null>(null);
+  const [feedbackText, setFeedbackText] = useState("");
+  const [showFeedbackInput, setShowFeedbackInput] = useState(false);
+  const [isSendingFeedback, setIsSendingFeedback] = useState(false);
+  const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
 
   const displayNames = `${firstSide.firstName.toLowerCase()} & ${secondSide.firstName.toLowerCase()}`;
+
+  const getOrCreateDeviceId = () => {
+    let deviceId = window.localStorage.getItem(deviceKey) || "";
+    if (!deviceId) {
+      deviceId = `dev-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      window.localStorage.setItem(deviceKey, deviceId);
+    }
+    return deviceId;
+  };
 
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(storageKey);
-      if (!raw) return;
-      const parsed = Number(raw);
-      if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 5) {
-        setSelectedRating(parsed);
+      if (raw) {
+        const parsed = Number(raw);
+        if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 5) {
+          setSelectedRating(parsed);
+        }
+      }
+      const savedFb = window.localStorage.getItem(feedbackStorageKey);
+      if (savedFb === "submitted") {
+        setFeedbackSubmitted(true);
       }
     } catch {
       // ignore storage errors
     }
-  }, [storageKey]);
+  }, [storageKey, feedbackStorageKey]);
 
   const [footerVisible, setFooterVisible] = useState(isEditorPreview);
 
@@ -75,6 +94,9 @@ export function AhvaanamFooter() {
     async (value: number) => {
       setSelectedRating(value);
       setJustSelected(true);
+      if (!feedbackSubmitted) {
+        setShowFeedbackInput(true);
+      }
       try {
         window.localStorage.setItem(storageKey, String(value));
       } catch {
@@ -82,28 +104,76 @@ export function AhvaanamFooter() {
       }
 
       if (isLocalOrDemo) {
-        setPersistedToServer(false);
         return;
       }
 
       try {
-        let deviceId = window.localStorage.getItem(deviceKey) || "";
-        if (!deviceId) {
-          deviceId = `dev-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-          window.localStorage.setItem(deviceKey, deviceId);
-        }
-
+        const deviceId = getOrCreateDeviceId();
         const res = await fetch(`/api/invitation/${clientId}/feedback`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ deviceId, rating: value }),
+          body: JSON.stringify({
+            deviceId,
+            rating: value,
+            ...(feedbackId ? { feedbackId } : {}),
+          }),
         });
-        setPersistedToServer(res.ok);
+        const json = await res.json().catch(() => null);
+        if (res.ok && json?.feedback?.id) {
+          setFeedbackId(String(json.feedback.id));
+        }
       } catch {
-        setPersistedToServer(false);
+        // Ignore transient network errors
       }
     },
-    [clientId, isLocalOrDemo, storageKey]
+    [clientId, feedbackId, feedbackSubmitted, isLocalOrDemo, storageKey]
+  );
+
+  const handleFeedbackSubmit = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      const trimmed = feedbackText.trim();
+      if (!trimmed || isSendingFeedback) return;
+
+      setIsSendingFeedback(true);
+      try {
+        if (!isLocalOrDemo) {
+          const deviceId = getOrCreateDeviceId();
+          const res = await fetch(`/api/invitation/${clientId}/feedback`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              deviceId,
+              rating: selectedRating || 5,
+              feedback: trimmed,
+              ...(feedbackId ? { feedbackId } : {}),
+            }),
+          });
+          const json = await res.json().catch(() => null);
+          if (res.ok && json?.feedback?.id) {
+            setFeedbackId(String(json.feedback.id));
+          }
+        }
+        try {
+          window.localStorage.setItem(feedbackStorageKey, "submitted");
+        } catch {
+          // ignore
+        }
+        setFeedbackSubmitted(true);
+        setShowFeedbackInput(false);
+      } finally {
+        setIsSendingFeedback(false);
+      }
+    },
+    [
+      clientId,
+      feedbackId,
+      feedbackStorageKey,
+      feedbackText,
+      isLocalOrDemo,
+      isSendingFeedback,
+      selectedRating,
+    ]
   );
 
   useEffect(() => {
@@ -158,8 +228,8 @@ export function AhvaanamFooter() {
           Designed with love by Ahvaanam.
         </p>
 
-        {/* Compact Golden 5-Star Rating */}
-        <div className="mt-3 flex flex-col items-center">
+        {/* Compact Gold 5-Star Rating & Feedback */}
+        <div className="mt-3 flex flex-col items-center w-full">
           <p className="font-mono-tech text-[9px] tracking-[0.22em] text-[#8F4A56] uppercase">
             A LITTLE LOVE FOR AHVAANAM ✨
           </p>
@@ -173,10 +243,10 @@ export function AhvaanamFooter() {
             {[1, 2, 3, 4, 5].map((starValue) => {
               const isSelected =
                 selectedRating !== null && starValue <= selectedRating;
-              const isHoveredOnly =
-                hoverRating !== null &&
-                starValue <= hoverRating &&
-                !isSelected;
+              const isHovered =
+                hoverRating !== null && starValue <= hoverRating;
+              const isDirectHover = hoverRating === starValue;
+              const isLit = isSelected || isHovered;
 
               return (
                 <button
@@ -205,17 +275,21 @@ export function AhvaanamFooter() {
                       starRefs.current[prev - 1]?.focus();
                     }
                   }}
-                  className={`p-1.5 bg-transparent rounded transition-transform duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D6A23A] focus-visible:ring-offset-1 focus-visible:ring-offset-[#F6EAE7] ${
-                    starValue <= activeLevel ? "scale-105" : ""
-                  } ${justSelected && isSelected ? "scale-120" : ""}`}
+                  className={`group p-1.5 bg-transparent rounded transition-all duration-200 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] focus-visible:ring-offset-1 focus-visible:ring-offset-[#F6EAE7] ${
+                    isDirectHover
+                      ? "scale-125"
+                      : starValue <= activeLevel
+                      ? "scale-110"
+                      : "hover:scale-125"
+                  } ${justSelected && isSelected ? "scale-125" : ""}`}
                 >
                   <Star
-                    className={`h-[18px] w-[18px] transition-all duration-200 ${
-                      isSelected
-                        ? "fill-[#D6A23A] text-[#B88424] drop-shadow-[0_0_6px_rgba(214,162,58,0.42)]"
-                        : isHoveredOnly
-                        ? "fill-[#D6A23A]/40 text-[#B88424]"
-                        : "fill-transparent text-[#B89040]/55 hover:text-[#B88424]"
+                    className={`h-[18px] w-[18px] transition-all duration-200 ease-out ${
+                      isHovered
+                        ? "fill-[#D4AF37] text-[#DFB759] drop-shadow-[0_0_12px_rgba(212,175,55,0.95)]"
+                        : isLit
+                        ? "fill-[#D4AF37] text-[#C49B27] drop-shadow-[0_0_8px_rgba(212,175,55,0.75)]"
+                        : "fill-transparent text-[#B89040]/55 group-hover:fill-[#D4AF37]/80 group-hover:text-[#DFB759] group-hover:drop-shadow-[0_0_12px_rgba(212,175,55,0.95)]"
                     }`}
                     strokeWidth={1.65}
                   />
@@ -229,13 +303,52 @@ export function AhvaanamFooter() {
               aria-live="polite"
               className="mt-0.5 font-serif-editorial italic text-xs text-[#8F4A56]/95"
             >
-              {persistedToServer
+              {!isLocalOrDemo
                 ? `Thank you — ${selectedRating} star${
                     selectedRating === 1 ? "" : "s"
                   } received.`
                 : `Thank you — ${selectedRating} star${
                     selectedRating === 1 ? "" : "s"
                   } saved on this device.`}
+            </p>
+          )}
+
+          {/* Feedback Input — Revealed below stars after rating */}
+          {showFeedbackInput && !feedbackSubmitted && (
+            <form
+              onSubmit={handleFeedbackSubmit}
+              className="mt-3 flex w-full max-w-sm items-center gap-2 animate-fadeIn"
+            >
+              <input
+                type="text"
+                placeholder="Share a wish or feedback... (optional)"
+                value={feedbackText}
+                onChange={(e) => setFeedbackText(e.target.value)}
+                maxLength={200}
+                className="flex-1 rounded-full border border-[#C49B27]/55 bg-[#2D1D24]/92 px-4 py-2 text-xs text-[#FBF5F2] placeholder-[#E2CEB8]/65 shadow-inner outline-none transition-colors focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37]/60 font-serif-editorial"
+              />
+              <button
+                type="submit"
+                disabled={isSendingFeedback || !feedbackText.trim()}
+                aria-label="Send feedback"
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all ${
+                  feedbackText.trim()
+                    ? "bg-gradient-to-r from-[#D4AF37] to-[#C49B27] text-[#2D1D24] shadow-[0_0_12px_rgba(212,175,55,0.4)] hover:scale-105 cursor-pointer"
+                    : "bg-[#2D1D24]/45 text-[#E2CEB8]/55 cursor-not-allowed"
+                }`}
+              >
+                <Send size={14} className={feedbackText.trim() ? "translate-x-[0.5px]" : ""} />
+              </button>
+            </form>
+          )}
+
+          {feedbackSubmitted && (
+            <p
+              aria-live="polite"
+              className="mt-2 inline-flex items-center gap-1.5 font-serif-editorial italic text-xs text-[#8F4A56]"
+            >
+              <Check className="h-3.5 w-3.5 text-[#C49B27]" />
+              <span>Feedback received with love! Thank you! ❤️</span>
             </p>
           )}
         </div>

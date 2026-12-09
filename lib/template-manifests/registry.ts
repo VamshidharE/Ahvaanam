@@ -1451,8 +1451,6 @@ const WEDDING_THEMES = [
   { id: "gopuram", name: "Gopuram", desc: "A majestic Dravidian temple gopuram invitation featuring a towering gopuram entrance, rising couple reveal, sunset skies, authentic sacred ambiance, and continuous parchment celebration sections." },
   { id: "emerald-palace", name: "Emerald Palace", desc: "Warm ivory and imperial burgundy royal wedding template with cinematic photographic presentation." },
   { id: "lotus-mandap", name: "Lotus Mandap", desc: "A cinematic South Indian wedding invitation inspired by traditional temple architecture, lotus ponds and golden sunset scenery." },
-  { id: "lotus-mandapam", name: "Lotus Mandapam", desc: "A cinematic South Indian wedding invitation inspired by traditional temple architecture, lotus ponds and golden sunset scenery." },
-  { id: "sacred-courtyard", name: "The Sacred Courtyard", desc: "A cinematic South Indian wedding invitation inspired by traditional temple architecture, lotus ponds and golden sunset scenery." },
   { id: "blush-bliss", name: "Blush & Bliss", desc: "Romantic, dreamy and contemporary Indian wedding invitation." },
 ];
 

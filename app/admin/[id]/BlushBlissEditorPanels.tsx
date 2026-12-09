@@ -706,6 +706,7 @@ export function BlushBlissEditorPanels({
   if (sectionId === "hero") {
     const heroEnabled = val("hero.enabled", true) !== false && val("sections.showHero", true) !== false;
     const curtainEnabled = val("hero.showOpeningCurtain", true) !== false;
+    const butterflyEnabled = val("hero.showButterfly", true) !== false;
     return (
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-2">
@@ -731,6 +732,18 @@ export function BlushBlissEditorPanels({
             {curtainEnabled ? "Envelope Curtain: On" : "Envelope Curtain: Off"}
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setField("hero.showButterfly", !butterflyEnabled)}
+          className={`w-full py-2 px-3 rounded-xl text-xs font-bold border cursor-pointer ${
+            butterflyEnabled
+              ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+              : "bg-zinc-50 border-zinc-200 text-zinc-500"
+          }`}
+        >
+          {butterflyEnabled ? "3D Butterfly Companion: Enabled" : "3D Butterfly Companion: Disabled"}
+        </button>
 
         <BlushMediaUploadBox
           label="Hero Couple Portrait Cutout"

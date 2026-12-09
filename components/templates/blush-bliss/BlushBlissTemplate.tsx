@@ -54,6 +54,13 @@ const HeartCelebrationBurst = dynamic(
   () => import("./motion/HeartCelebrationBurst").then((m) => m.HeartCelebrationBurst),
   { ssr: false }
 );
+const ButterflyCompanion = dynamic(
+  () =>
+    import("@/components/templates/pelli-pandiri/butterfly/ButterflyCompanion").then(
+      (m) => m.ButterflyCompanion
+    ),
+  { ssr: false }
+);
 
 const bebasNeue = Bebas_Neue({
   weight: "400",
@@ -692,6 +699,9 @@ export function BlushBlissTemplate({
           pulseKey={heartPulseKey}
           toastKey={heartToastKey}
         />
+
+        {/* Optional Interactive 3D Butterfly Companion */}
+        {normalized.hero.showButterfly && <ButterflyCompanion />}
 
         {/* Celebratory Like Heart Burst Overlay */}
         {heartBursts.map((burst) => (

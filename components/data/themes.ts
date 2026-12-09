@@ -36,20 +36,6 @@ export const themes: ThemeMetadata[] = [
     colorHex: "#5B2333",
   },
   {
-    id: "lotus-mandapam",
-    name: "Lotus Mandapam",
-    tagline: "Lotus Pond & Temple Sunset",
-    description: "A cinematic South Indian wedding invitation inspired by traditional temple architecture, lotus ponds and golden sunset scenery.",
-    colorHex: "#5B2333",
-  },
-  {
-    id: "sacred-courtyard",
-    name: "The Sacred Courtyard",
-    tagline: "Ivory Courtyard & Traditional Kolam",
-    description: "A cinematic South Indian wedding invitation inspired by traditional temple architecture, lotus ponds and golden sunset scenery.",
-    colorHex: "#4A1E29",
-  },
-  {
     id: "royal-temple",
     name: "Royal Temple Layout",
     tagline: "Maroon & Antique Gold",

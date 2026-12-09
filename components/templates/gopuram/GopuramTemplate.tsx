@@ -39,7 +39,7 @@ export default function GopuramTemplate({
       />
       <div className="gopuram-root min-h-screen bg-[#0a0807] text-white selection:bg-[#c49a45] selection:text-black relative font-montserrat">
         {/* Interactive 3D Butterfly */}
-        <ButterflyCompanion />
+        {data.sections.showButterfly !== false && <ButterflyCompanion />}
 
         {/* Ambient Audio Player */}
         <AmbientAudio />

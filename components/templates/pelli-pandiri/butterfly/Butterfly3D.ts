@@ -219,19 +219,20 @@ export function createButterfly(): ButterflyInstance {
   let flapPhase = 0;
   let glideTimer = 0;
   let isGliding = false;
+  let smoothedFlap = 0;
 
   function update(delta: number, speed: number, isHovering: boolean) {
-    // Dynamic flap frequency: faster when travelling/accelerating, softer when hovering
-    const baseFreq = isHovering ? 20 : 28 + Math.min(speed * 0.08, 16);
+    // Graceful, non-aliasing wingbeat cadence (~11-17 rad/s = ~1.8-2.7 beats/sec)
+    const baseFreq = isHovering ? 11.5 : 13.5 + Math.min(speed * 0.012, 4.5);
     flapPhase += delta * baseFreq;
 
-    // In hovering mode, randomly introduce short graceful gliding pauses
+    // In hovering mode, occasionally glide gently without abrupt snaps
     if (isHovering) {
       glideTimer += delta;
-      if (!isGliding && glideTimer > 2.0 && Math.random() < 0.03) {
+      if (!isGliding && glideTimer > 2.4 && Math.random() < 0.025) {
         isGliding = true;
         glideTimer = 0;
-      } else if (isGliding && glideTimer > 0.45) {
+      } else if (isGliding && glideTimer > 0.55) {
         isGliding = false;
         glideTimer = 0;
       }
@@ -240,16 +241,19 @@ export function createButterfly(): ButterflyInstance {
       glideTimer = 0;
     }
 
-    let flapAngle: number;
+    let targetFlapAngle: number;
     if (isGliding) {
       // Wings held in a graceful open V-shape
-      flapAngle = 0.35 + Math.sin(flapPhase * 0.2) * 0.05;
+      targetFlapAngle = 0.36 + Math.sin(flapPhase * 0.35) * 0.06;
     } else {
-      // Natural flapping stroke: rapid downstroke, smooth upstroke
+      // Smooth harmonic stroke with soft downstroke emphasis
       const rawSine = Math.sin(flapPhase);
-      // Asymmetric power stroke: more time in open position, fast snap upward
-      flapAngle = Math.pow(Math.abs(rawSine), 1.2) * Math.sign(rawSine) * 0.95;
+      targetFlapAngle = (rawSine * 0.85 + Math.sin(flapPhase * 2) * 0.08) * 0.96;
     }
+
+    // Blend smoothly between flapping and gliding states so wings never snap
+    smoothedFlap += (targetFlapAngle - smoothedFlap) * Math.min(1, delta * 16);
+    const flapAngle = smoothedFlap;
 
     // Micro-asymmetry between left and right wings (avoid robot mirror)
     const leftAsymmetry = 1.0 + Math.sin(flapPhase * 0.4) * 0.05;

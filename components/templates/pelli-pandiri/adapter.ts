@@ -144,6 +144,7 @@ export interface PelliPandiriData {
   sectionOrder: string[];
   sections: {
     showHero: boolean;
+    showButterfly?: boolean;
     showCouple: boolean;
     showEvents: boolean;
     showVideo: boolean;
@@ -535,6 +536,7 @@ export function mapInvitationConfigToPelliPandiri(rawPayload: any, clientId: str
     sectionOrder,
     sections: {
       showHero: config.hero?.enabled !== false,
+      showButterfly: config.hero?.showButterfly !== false,
       showCouple: config.couple?.enabled !== false,
       showEvents: config.events ? config.events.length > 0 : true,
       showVideo: config.story?.enabled !== false,
