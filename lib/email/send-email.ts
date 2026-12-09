@@ -59,6 +59,8 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
   const recipientList = to.map((e) => e.trim().toLowerCase());
 
   const resend = getResendClient();
+  let lastResendError: string | null = null;
+  let lastSmtpError: string | null = null;
 
   // 1. PRIMARY: Resend
   if (resend) {
@@ -113,7 +115,8 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
       }
     }
 
-    console.warn(`[Ahvaanam Email] Resend delivery failed (${lastError?.message}). Attempting Gmail SMTP fallback...`);
+    lastResendError = lastError?.message || lastError?.name || "Unknown Resend API error";
+    console.warn(`[Ahvaanam Email] Resend delivery failed (${lastResendError}). Attempting Gmail SMTP fallback...`);
   }
 
   // 2. SECONDARY / FALLBACK: Gmail SMTP
@@ -139,11 +142,29 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
         provider: "gmail",
       };
     } catch (smtpErr: any) {
-      console.error(`[Ahvaanam Email] Gmail SMTP delivery failed: ${smtpErr.message}`);
+      lastSmtpError = smtpErr?.message || "Unknown Gmail SMTP error";
+      console.error(`[Ahvaanam Email] Gmail SMTP delivery failed: ${lastSmtpError}`);
     }
   }
 
-  // 3. SIMULATION (Only if neither Resend nor Gmail SMTP is configured)
+  // 3. REAL FAILURE if a provider was configured (never mask Resend/SMTP errors as simulated success)
+  if (resend || gmailTransporter) {
+    const combinedError = [
+      lastResendError ? `Resend: ${lastResendError}` : null,
+      lastSmtpError ? `Gmail: ${lastSmtpError}` : null,
+    ]
+      .filter(Boolean)
+      .join(" | ");
+
+    return {
+      success: false,
+      simulated: false,
+      provider: resend ? "resend" : "gmail",
+      error: combinedError || "Email delivery failed",
+    };
+  }
+
+  // 4. SIMULATION (Only if neither Resend nor Gmail SMTP is configured)
   console.warn(
     `[Ahvaanam Email] Neither RESEND_API_KEY nor GMAIL_APP_PASSWORD is set. Simulated delivery to: [${recipientList.join(", ")}] for subject: "${options.subject}".`
   );
