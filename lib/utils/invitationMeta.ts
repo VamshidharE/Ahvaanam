@@ -73,8 +73,15 @@ export async function getInvitationMeta(id: string): Promise<InvitationPreviewMe
       config.bride?.name ||
       config.bride ||
       "";
-    const groom = rawGroom && rawGroom.toLowerCase() !== "host" && rawGroom.toLowerCase() !== "groom" ? rawGroom : "Aarav";
-    const bride = rawBride && rawBride.toLowerCase() !== "guest" && rawBride.toLowerCase() !== "bride" ? rawBride : "Ananya";
+    const formatName = (val: string, fallback: string) => {
+      const cleaned = val.trim();
+      if (!cleaned || cleaned.toLowerCase() === "host" || cleaned.toLowerCase() === "groom" || cleaned.toLowerCase() === "guest" || cleaned.toLowerCase() === "bride") {
+        return fallback;
+      }
+      return isBlushBliss ? cleaned.toUpperCase() : cleaned;
+    };
+    const groom = formatName(rawGroom, "Aarav");
+    const bride = formatName(rawBride, "Ananya");
 
     let headingNames = "";
     if (category === "wedding" || category === "engagement" || category === "anniversary") {

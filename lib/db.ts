@@ -80,7 +80,7 @@ export async function getInvitations(
     const themeId = String(json.themeId || innerConfig.themeId || "royal-temple");
     const isBlushBliss = themeId === "blush-bliss";
 
-    const groomName = (isBlushBliss ? innerConfig.couple?.groom?.firstName : undefined) ||
+    const rawGroomName = (isBlushBliss ? innerConfig.couple?.groom?.firstName : undefined) ||
                       innerConfig.couple?.groom?.name || 
                       innerConfig.celebrant?.name || 
                       innerConfig.hosts || 
@@ -90,11 +90,14 @@ export async function getInvitations(
                       innerConfig.festivalName || 
                       "Groom";
 
-    const brideName = (isBlushBliss ? innerConfig.couple?.bride?.firstName : undefined) ||
+    const rawBrideName = (isBlushBliss ? innerConfig.couple?.bride?.firstName : undefined) ||
                       innerConfig.couple?.bride?.name || 
                       innerConfig.father?.name || 
                       innerConfig.eventTitle || 
                       "Bride";
+
+    const groomName = isBlushBliss ? String(rawGroomName).trim().toUpperCase() : rawGroomName;
+    const brideName = isBlushBliss ? String(rawBrideName).trim().toUpperCase() : rawBrideName;
 
     const primarySide: "bride" | "groom" =
       innerConfig.couple?.primarySide === "groom" ? "groom" : "bride";
