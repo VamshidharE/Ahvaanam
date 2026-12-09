@@ -26,15 +26,18 @@ export default function ForgotPasswordPage() {
 
     try {
       const cleanEmail = email.trim().toLowerCase();
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
-        cleanEmail,
-        {
-          redirectTo: `${window.location.origin}/auth/callback?type=recovery`,
-        }
-      );
+      const res = await fetch("/api/auth/send-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "recovery",
+          email: cleanEmail,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
 
-      if (resetError) {
-        throw new Error(resetError.message);
+      if (!res.ok) {
+        throw new Error(data?.error || "Failed to send reset link. Try again.");
       }
 
       setSuccess(true);

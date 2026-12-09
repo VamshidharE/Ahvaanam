@@ -38,25 +38,29 @@ export default function SignupPage() {
     setSuccess(false);
 
     try {
-      let redirectTo = `${window.location.origin}/auth/callback`;
+      let nextPath = "/dashboard";
       if (typeof window !== "undefined") {
         const params = new URLSearchParams(window.location.search);
         const redirect = params.get("redirect");
         if (redirect) {
-          redirectTo += `?next=${encodeURIComponent(redirect)}`;
+          nextPath = redirect;
         }
       }
 
-      const { error: signUpError } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          emailRedirectTo: redirectTo,
-        },
+      const res = await fetch("/api/auth/send-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "signup",
+          email: email.trim().toLowerCase(),
+          password,
+          next: nextPath,
+        }),
       });
+      const data = await res.json().catch(() => ({}));
 
-      if (signUpError) {
-        throw new Error(signUpError.message);
+      if (!res.ok) {
+        throw new Error(data?.error || "Failed to sign up. Try again.");
       }
 
       setSuccess(true);

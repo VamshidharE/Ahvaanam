@@ -14,7 +14,16 @@ function AuthCallbackContent() {
     if (startedRef.current) return;
     startedRef.current = true;
 
-    const urlError = searchParams.get("error_description") || searchParams.get("error");
+    const hashParams =
+      typeof window !== "undefined" && window.location.hash
+        ? new URLSearchParams(window.location.hash.replace(/^#/, ""))
+        : null;
+
+    const urlError =
+      searchParams.get("error_description") ||
+      searchParams.get("error") ||
+      hashParams?.get("error_description") ||
+      hashParams?.get("error");
     if (urlError) {
       setError(urlError);
       return;
@@ -22,10 +31,12 @@ function AuthCallbackContent() {
 
     const code = searchParams.get("code");
     const tokenHash = searchParams.get("token_hash");
-    const type = searchParams.get("type");
+    const type = searchParams.get("type") || hashParams?.get("type");
+    const accessToken = hashParams?.get("access_token");
+    const refreshToken = hashParams?.get("refresh_token");
     const next = searchParams.get("next") || "/dashboard";
 
-    if (!code && (!tokenHash || !type)) {
+    if (!code && (!tokenHash || !type) && (!accessToken || !refreshToken)) {
       setError("This sign-in link is incomplete or invalid. Please request a new link or sign in.");
       return;
     }
@@ -42,6 +53,8 @@ function AuthCallbackContent() {
             code,
             token_hash: tokenHash,
             type,
+            access_token: accessToken,
+            refresh_token: refreshToken,
             next,
           }),
         });

@@ -10,6 +10,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [magicLinkLoading, setMagicLinkLoading] = useState(false);
+  const [magicLinkSent, setMagicLinkSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [redirectPath, setRedirectPath] = useState("/dashboard");
 
@@ -63,6 +65,39 @@ export default function LoginPage() {
       setError(err.message || "Invalid credentials. Please check your email and password.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleMagicLink = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
+      setError("Please enter your email address first to receive a magic sign-in link.");
+      return;
+    }
+
+    setMagicLinkLoading(true);
+    setError(null);
+    setMagicLinkSent(false);
+
+    try {
+      const res = await fetch("/api/auth/send-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "magiclink",
+          email: cleanEmail,
+          next: redirectPath,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || "Failed to send magic sign-in link.");
+      }
+      setMagicLinkSent(true);
+    } catch (err: any) {
+      setError(err.message || "Failed to send magic sign-in link.");
+    } finally {
+      setMagicLinkLoading(false);
     }
   };
 
@@ -143,8 +178,22 @@ export default function LoginPage() {
             {loading ? "Authenticating..." : "Sign In to Control Center"}
           </button>
 
+          {magicLinkSent && (
+            <div className="bg-emerald-500/5 border border-emerald-500/20 text-emerald-700 text-xs px-4 py-3 rounded-xl font-medium">
+              If an account exists for <span className="font-bold">{email.trim().toLowerCase()}</span>, a magic sign-in link has been sent to your inbox.
+            </div>
+          )}
+
           {/* Extra Auth Options */}
           <div className="flex flex-col gap-2.5 text-center mt-6 pt-2 border-t border-zinc-100">
+            <button
+              type="button"
+              onClick={handleMagicLink}
+              disabled={magicLinkLoading || loading}
+              className="text-[10px] text-[#241E1C]/75 hover:text-[#C49B27] font-bold uppercase tracking-[1px] transition-colors disabled:opacity-50"
+            >
+              {magicLinkLoading ? "Sending Magic Link..." : "Email Me a Magic Sign-In Link"}
+            </button>
             <Link
               href="/forgot-password"
               className="text-[9px] text-[#C49B27] hover:underline font-bold uppercase tracking-[1px]"
