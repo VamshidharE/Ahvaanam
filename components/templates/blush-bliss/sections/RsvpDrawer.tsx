@@ -57,7 +57,7 @@ export function RsvpDrawer({ isOpen, onClose, onSuccess }: RsvpDrawerProps) {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed.name) setName(parsed.name);
-        if (parsed.phone) setPhone(parsed.phone);
+        if (parsed.phone) setPhone(String(parsed.phone).replace(/\D/g, "").slice(0, 10));
         if (Array.isArray(parsed.events)) setSelectedEvents(parsed.events);
         if (parsed.message) setNote(parsed.message);
         if (parsed.submitted) setSubmitted(true);
@@ -76,6 +76,11 @@ export function RsvpDrawer({ isOpen, onClose, onSuccess }: RsvpDrawerProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    const cleanPhone = phone.replace(/\D/g, "");
+    if (cleanPhone.length > 0 && cleanPhone.length !== 10) {
+      setErrorMsg("Please enter a valid 10-digit mobile number.");
+      return;
+    }
     setErrorMsg(null);
 
     const trimmedBlessing = note.trim();
@@ -265,10 +270,12 @@ export function RsvpDrawer({ isOpen, onClose, onSuccess }: RsvpDrawerProps) {
                     </label>
                     <input
                       type="tel"
-                      inputMode="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      pattern="[0-9]{10}"
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+91 98765 43210"
+                      onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                      placeholder="9876543210"
                       className="w-full rounded-xl border border-[#B86B77]/30 bg-white/80 px-4 py-2.5 text-sm text-[#24171D] focus:border-[#B86B77] focus:outline-none"
                     />
                   </div>
