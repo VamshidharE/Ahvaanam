@@ -98,6 +98,7 @@ export interface DeviceDistribution {
 
 export interface AdvancedEngagementOverview {
   totalViews: number;
+  uniqueVisitors: number;
   uniqueSessions: number;
   engagedVisits: number;
   engagementRate: number; // %
@@ -116,6 +117,7 @@ export interface AdvancedEngagementOverview {
 export interface AdvancedAnalyticsResponse {
   success: boolean;
   invitationId: string;
+  reportingPeriod?: string;
   overview: AdvancedEngagementOverview;
   funnel: FunnelStep[];
   sections: SectionEngagementItem[];

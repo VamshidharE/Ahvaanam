@@ -181,7 +181,7 @@ export default function AdvancedAnalyticsDashboard({
           )}
 
           {/* Top Key Metrics */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
             {/* Total Views */}
             <div className="bg-white border border-amber-500/10 p-5 rounded-3xl shadow-sm">
               <div className="flex items-center justify-between mb-2">
@@ -195,6 +195,24 @@ export default function AdvancedAnalyticsDashboard({
               <div className="text-2xl font-bold font-mono text-[#241E1C]">{overview.totalViews}</div>
               <span className="text-[9px] text-slate-400 font-medium mt-1 block">
                 Total page loads recorded
+              </span>
+            </div>
+
+            {/* Unique Visitors */}
+            <div className="bg-white border border-amber-500/10 p-5 rounded-3xl shadow-sm">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[9px] uppercase tracking-[1.5px] font-bold text-slate-400">
+                  Unique Visitors
+                </span>
+                <div className="p-2 bg-violet-500/5 text-violet-500 rounded-xl border border-violet-500/10">
+                  <Users size={16} />
+                </div>
+              </div>
+              <div className="text-2xl font-bold font-mono text-[#241E1C]">
+                {overview.uniqueVisitors}
+              </div>
+              <span className="text-[9px] text-slate-400 font-medium mt-1 block">
+                Distinct visitor browsers
               </span>
             </div>
 

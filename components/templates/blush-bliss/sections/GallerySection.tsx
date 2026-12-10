@@ -7,6 +7,7 @@ import { SplitRevealText } from "../motion/SplitRevealText";
 import { BotanicalOutline } from "../motion/BotanicalOutline";
 import { useBlushBliss } from "../context";
 import { EditableSlot } from "../EditableSlot";
+import { emitAnalyticsInteraction } from "@/lib/analytics/useInvitationTracker";
 
 /**
  * Section 5: Natural-Aspect-Ratio Editorial Masonry Gallery on Warm Ivory Blush.
@@ -24,18 +25,26 @@ export function GallerySection() {
   const touchStartX = useRef<number | null>(null);
 
   const goPrev = useCallback(() => {
-    setLightboxIdx((prev) =>
-      prev === null || !photos.length
-        ? null
-        : (prev - 1 + photos.length) % photos.length
-    );
-  }, [photos.length]);
+    setLightboxIdx((prev) => {
+      if (prev === null || !photos.length) return null;
+      const next = (prev - 1 + photos.length) % photos.length;
+      if (!isEditorPreview) {
+        emitAnalyticsInteraction("gallery_image_view", "gallery", { index: next });
+      }
+      return next;
+    });
+  }, [isEditorPreview, photos.length]);
 
   const goNext = useCallback(() => {
-    setLightboxIdx((prev) =>
-      prev === null || !photos.length ? null : (prev + 1) % photos.length
-    );
-  }, [photos.length]);
+    setLightboxIdx((prev) => {
+      if (prev === null || !photos.length) return null;
+      const next = (prev + 1) % photos.length;
+      if (!isEditorPreview) {
+        emitAnalyticsInteraction("gallery_image_view", "gallery", { index: next });
+      }
+      return next;
+    });
+  }, [isEditorPreview, photos.length]);
 
   useEffect(() => {
     if (isEditorPreview || revealed) return;
@@ -152,7 +161,11 @@ export function GallerySection() {
               <button
                 type="button"
                 onClick={() => {
-                  if (!isEditorPreview) setLightboxIdx(index);
+                  if (!isEditorPreview) {
+                    setLightboxIdx(index);
+                    emitAnalyticsInteraction("gallery_open", "gallery", { index });
+                    emitAnalyticsInteraction("gallery_image_view", "gallery", { index });
+                  }
                 }}
                 aria-label={
                   isEditorPreview

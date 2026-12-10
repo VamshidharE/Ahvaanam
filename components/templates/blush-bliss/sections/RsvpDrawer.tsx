@@ -42,6 +42,12 @@ export function RsvpDrawer({ isOpen, onClose, onSuccess }: RsvpDrawerProps) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    if (isOpen && !isLocalOrDemo) {
+      emitAnalyticsInteraction("rsvp_open", "rsvp");
+    }
+  }, [isOpen, isLocalOrDemo]);
+
+  useEffect(() => {
     setSelectedEvents((prev) =>
       prev.length > 0
         ? prev

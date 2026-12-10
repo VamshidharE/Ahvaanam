@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Music, Pause, Play, Volume2 } from "lucide-react";
+import { emitAnalyticsInteraction } from "@/lib/analytics/useInvitationTracker";
 
 interface FloatingMusicButtonProps {
   src: string;
@@ -26,7 +27,14 @@ export function FloatingMusicButton({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const wasPlayingBeforeHiddenRef = useRef(false);
   const userPausedRef = useRef(false);
+  const musicTrackedRef = useRef(false);
   const [isPlaying, setIsPlaying] = useState(false);
+
+  const trackMusicPlay = useCallback(() => {
+    if (isEditorPreview || musicTrackedRef.current) return;
+    musicTrackedRef.current = true;
+    emitAnalyticsInteraction("music_play", "hero");
+  }, [isEditorPreview]);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [hasInteracted, setHasInteracted] = useState(false);
 
@@ -87,6 +95,7 @@ export function FloatingMusicButton({
             setIsPlaying(true);
             setAutoplayBlocked(false);
             setHasInteracted(true);
+            trackMusicPlay();
             removeGestureListeners();
           })
           .catch(() => {
@@ -181,6 +190,7 @@ export function FloatingMusicButton({
         await audio.play();
         setIsPlaying(true);
         setAutoplayBlocked(false);
+        trackMusicPlay();
       } catch {
         setIsPlaying(false);
         setAutoplayBlocked(true);

@@ -51,14 +51,15 @@ export async function POST(
       return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
     }
 
-    // 4. Check for duplicate page views in the last 24 hours for this visitor_token
-    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    // 4. Short 5-second anti-double-mount guard (allows refreshes & reopenings to count as views;
+    //    Unique Visitors still deduplicates by visitor_token)
+    const fiveSecondsAgo = new Date(Date.now() - 5 * 1000).toISOString();
     const { data: existingView, error: checkError } = await adminDb
       .from("invitation_views")
       .select("id")
       .eq("invitation_id", id)
       .eq("visitor_token", visitor_token)
-      .gt("viewed_at", twentyFourHoursAgo)
+      .gt("viewed_at", fiveSecondsAgo)
       .limit(1);
 
     if (checkError) {
@@ -80,26 +81,6 @@ export async function POST(
     if (insertError) {
       console.error("Error inserting view event:", insertError);
       return NextResponse.json({ error: insertError.message || "Failed to log page view" }, { status: 500 });
-    }
-
-    // 6. Ensure matching session exists in invitation_analytics_sessions
-    try {
-      const nowIso = new Date().toISOString();
-      await adminDb.from("invitation_analytics_sessions").upsert(
-        {
-          invitation_id: id,
-          session_id: visitor_token,
-          device_type: "desktop",
-          last_active_at: nowIso,
-          duration_seconds: 0,
-          max_scroll_depth: 0,
-          completed: false,
-          is_engaged: false,
-        },
-        { onConflict: "invitation_id, session_id" }
-      );
-    } catch (sessionUpsertErr) {
-      console.warn("Could not upsert analytics session on view:", sessionUpsertErr);
     }
 
     return NextResponse.json({ success: true });

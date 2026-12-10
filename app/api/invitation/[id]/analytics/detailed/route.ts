@@ -13,6 +13,7 @@ import {
 } from "@/lib/analytics/types";
 import { getManifest } from "@/lib/template-manifests";
 import { getInviteLikesCount } from "@/lib/rsvp/parseRsvpDetails";
+import { fetchAllRows } from "@/lib/analytics/queryHelpers";
 
 export async function GET(
   request: Request,
@@ -51,31 +52,41 @@ export async function GET(
       return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
     }
 
-    // 4. Retrieve raw sessions, events, and views from database
+    // 4. Retrieve ALL raw sessions, events, and views from database (paginated beyond 1,000-row PostgREST limit)
     const [sessionsRes, eventsRes, viewsRes] = await Promise.all([
-      adminDb
-        .from("invitation_analytics_sessions")
-        .select("*")
-        .eq("invitation_id", id)
-        .order("created_at", { ascending: false }),
-      adminDb
-        .from("invitation_analytics_events")
-        .select("*")
-        .eq("invitation_id", id)
-        .order("created_at", { ascending: true }),
-      adminDb
-        .from("invitation_views")
-        .select("visitor_token, viewed_at")
-        .eq("invitation_id", id),
+      fetchAllRows((from, to) =>
+        adminDb
+          .from("invitation_analytics_sessions")
+          .select("*")
+          .eq("invitation_id", id)
+          .order("created_at", { ascending: false })
+          .range(from, to)
+      ),
+      fetchAllRows((from, to) =>
+        adminDb
+          .from("invitation_analytics_events")
+          .select("*")
+          .eq("invitation_id", id)
+          .order("created_at", { ascending: true })
+          .range(from, to)
+      ),
+      fetchAllRows((from, to) =>
+        adminDb
+          .from("invitation_views")
+          .select("visitor_token, viewed_at")
+          .eq("invitation_id", id)
+          .range(from, to)
+      ),
     ]);
 
     const sessions = sessionsRes.data || [];
     const events = eventsRes.data || [];
     const views = viewsRes.data || [];
 
-    // Total views preserved from invitation_views table (or max of sessions and views)
-    const totalViews = Math.max(views.length, sessions.length);
-    const uniqueSessionsCount = Math.max(sessions.length, views.length);
+    // Authoritative, independent metric definitions (never forced to match)
+    const totalViews = views.length;
+    const uniqueVisitors = new Set(views.map((v: any) => v.visitor_token).filter(Boolean)).size;
+    const uniqueSessionsCount = sessions.length;
 
     // 5. Compute Overview Metrics from 100% REAL session records
     let totalDuration = 0;
@@ -170,6 +181,8 @@ export async function GET(
     let sectionKeys: string[] = [];
     if (Array.isArray(innerConfig.sectionOrder) && innerConfig.sectionOrder.length > 0) {
       sectionKeys = innerConfig.sectionOrder;
+    } else if (themeId === "blush-bliss") {
+      sectionKeys = ["hero", "details", "families", "events", "gallery", "venue", "closing", "footer"];
     } else {
       const manifest = getManifest(themeId);
       if (manifest?.editor?.sections) {
@@ -183,10 +196,13 @@ export async function GET(
     const normalizeSectionKey = (key: string): string => {
       const k = key.toLowerCase().replace(/[^a-z0-9]/g, "");
       if (k === "family" || k === "families") return "family";
+      if (k === "details" || k === "quickdetails" || k === "weddingdetails") return "details";
       if (k === "film" || k === "story" || k === "video") return "film";
-      if (k === "countdown" || k === "rsvp") return "rsvp";
+      if (k === "closing") return "closing";
+      if (k === "countdown") return "countdown";
+      if (k === "rsvp") return themeId === "blush-bliss" ? "closing" : "rsvp";
       if (k === "venue" || k === "venues") return "venue";
-      if (k === "event" || k === "events") return "events";
+      if (k === "event" || k === "events" || k === "celebrations") return "events";
       return k;
     };
 
@@ -194,6 +210,7 @@ export async function GET(
     const enabledSections = sectionKeys.filter((sId) => {
       const k = normalizeSectionKey(sId);
       if (k === "hero") return innerConfig.hero?.enabled !== false && innerConfig.sections?.showHero !== false;
+      if (k === "details") return innerConfig.quickDetails?.enabled !== false && innerConfig.sections?.showDetails !== false;
       if (k === "couple" || k === "groom" || k === "bride" || k === "celebrant" || k === "hosts") {
         return innerConfig.sections?.showCouple !== false;
       }
@@ -202,6 +219,7 @@ export async function GET(
         return innerConfig.gallery?.enabled !== false && innerConfig.sections?.showGallery !== false;
       }
       if (k === "venue") return innerConfig.venue?.enabled !== false && innerConfig.sections?.showVenue !== false;
+      if (k === "closing") return innerConfig.closing?.enabled !== false && innerConfig.sections?.showClosing !== false;
       if (k === "rsvp") return innerConfig.rsvp?.enabled !== false && innerConfig.sections?.showRSVP !== false;
       if (k === "footer") return innerConfig.footer?.enabled !== false && innerConfig.sections?.showFooter !== false;
       if (k === "film") {
@@ -233,15 +251,18 @@ export async function GET(
       mother: "Mother Information",
       company: "Company Information",
       announcement: "Wedding Announcement",
+      details: "Wedding Details",
       story: "Love Story",
       film: "Wedding Film",
-      events: "Ceremony Events",
+      events: "Wedding Celebrations",
+      celebrations: "Wedding Celebrations",
       procession: "Baraat Procession",
       family: "Family & Loved Ones",
       families: "Family & Loved Ones",
       gallery: "Photo Gallery",
       venue: "Venue & Maps",
       countdown: "Event Countdown",
+      closing: "Closing & RSVP",
       rsvp: "RSVP & Wishes",
       footer: "Footer & Signature",
     };
@@ -323,30 +344,39 @@ export async function GET(
     events.forEach((e) => {
       switch (e.event_type) {
         case "music_play":
+        case "music_played":
           interactions.musicPlayed++;
           break;
         case "gallery_open":
+        case "gallery_lightbox_opened":
           interactions.galleryOpened++;
           break;
         case "gallery_image_view":
+        case "photo_inspected":
           interactions.galleryImagesViewed++;
           break;
         case "map_click":
+        case "venue_map_clicked":
           interactions.mapClicked++;
           break;
         case "contact_click":
+        case "phone_clicked":
           interactions.contactClicked++;
           break;
         case "whatsapp_click":
+        case "whatsapp_clicked":
           interactions.whatsappClicked++;
           break;
         case "rsvp_open":
+        case "rsvp_started":
           interactions.rsvpOpened++;
           break;
         case "rsvp_submit":
+        case "rsvp_confirmed":
           interactions.rsvpSubmitted++;
           break;
         case "share_click":
+        case "share_clicked":
           interactions.shareClicked++;
           break;
       }
@@ -355,8 +385,10 @@ export async function GET(
     const response: AdvancedAnalyticsResponse = {
       success: true,
       invitationId: id,
+      reportingPeriod: "All Time (Lifetime)",
       overview: {
         totalViews,
+        uniqueVisitors,
         uniqueSessions: uniqueSessionsCount,
         engagedVisits: engagedCount,
         engagementRate,
@@ -378,7 +410,9 @@ export async function GET(
       highestDropOffSection: highestDropIndex > 0 ? sections[highestDropIndex] : null,
     };
 
-    return NextResponse.json(response);
+    return NextResponse.json(response, {
+      headers: { "Cache-Control": "no-store, max-age=0" },
+    });
   } catch (err: any) {
     console.error("Detailed analytics error:", err);
     return NextResponse.json(

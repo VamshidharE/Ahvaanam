@@ -18,20 +18,26 @@ function getDeviceType(): DeviceType {
 
 function getOrCreateSessionId(clientId: string): string {
   if (typeof window === "undefined") return "anon-session";
-  let token = localStorage.getItem("ahvaanam_visitor_token");
-  if (!token) {
-    if (typeof crypto !== "undefined" && crypto.randomUUID) {
-      token = crypto.randomUUID();
-    } else {
-      token = "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-        const r = (Math.random() * 16) | 0;
-        const v = c === "x" ? r : (r & 0x3) | 0x8;
-        return v.toString(16);
-      });
+  const key = `ahvaanam_session_${clientId}`;
+  try {
+    let sid = window.sessionStorage.getItem(key);
+    if (!sid) {
+      sid =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+              const r = (Math.random() * 16) | 0;
+              const v = c === "x" ? r : (r & 0x3) | 0x8;
+              return v.toString(16);
+            });
+      window.sessionStorage.setItem(key, sid);
     }
-    localStorage.setItem("ahvaanam_visitor_token", token);
+    return sid;
+  } catch {
+    return typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   }
-  return token;
 }
 
 function resolveSectionId(target: HTMLElement): string | null {
@@ -140,8 +146,9 @@ export function useInvitationTracker(clientId: string) {
       scroll_depth: 0,
     });
 
-    // 2. Active duration heartbeat
+    // 2. Active visible duration heartbeat
     let lastActiveTimestamp = Date.now();
+    let lastTickTimestamp = Date.now();
     const handleUserActivity = () => {
       lastActiveTimestamp = Date.now();
     };
@@ -153,10 +160,12 @@ export function useInvitationTracker(clientId: string) {
 
     const heartbeatInterval = setInterval(() => {
       const now = Date.now();
+      const deltaSeconds = Math.max(0, Math.round((now - lastTickTimestamp) / 1000));
+      lastTickTimestamp = now;
       const idleTimeSeconds = (now - lastActiveTimestamp) / 1000;
 
-      if (idleTimeSeconds < ANALYTICS_CONFIG.MAX_IDLE_TIMEOUT_SECONDS) {
-        durationSecondsRef.current = Math.floor((now - startTimeRef.current) / 1000);
+      if (!document.hidden && idleTimeSeconds < ANALYTICS_CONFIG.MAX_IDLE_TIMEOUT_SECONDS) {
+        durationSecondsRef.current += deltaSeconds;
 
         sendPayload({
           session_id: sid,
@@ -248,7 +257,7 @@ export function useInvitationTracker(clientId: string) {
               }
             });
           },
-          { threshold: 0.15 }
+          { threshold: 0.05, rootMargin: "0px 0px -5% 0px" }
         );
 
         // Find and observe all section elements
@@ -282,13 +291,12 @@ export function useInvitationTracker(clientId: string) {
 
     // 5. Exit flush via pagehide/beforeunload
     const handlePageExit = () => {
-      const totalSecs = Math.floor((Date.now() - startTimeRef.current) / 1000);
       sendPayload(
         {
           session_id: sid,
           device_type: deviceTypeRef.current,
           event_type: "session_ping",
-          duration_seconds: totalSecs,
+          duration_seconds: durationSecondsRef.current,
           scroll_depth: maxScrollDepthRef.current,
           completed: maxScrollDepthRef.current >= 100,
         },

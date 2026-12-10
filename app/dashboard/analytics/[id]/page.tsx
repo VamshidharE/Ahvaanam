@@ -242,30 +242,33 @@ export default function AnalyticsDashboard({ params }: { params: Promise<{ id: s
               <AdvancedAnalyticsDashboard invitationId={id} />
             )}
 
-            {/* Stats Dashboard Grid (Client-Facing & Basic Analytics) */}
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-              
-              {/* Total Views */}
-              <div className="bg-white border border-amber-500/10 p-5 rounded-3xl shadow-sm flex items-center gap-4">
-                <div className="p-3 bg-amber-500/5 text-[#C49B27] rounded-2xl border border-amber-500/10">
-                  <Eye size={20} />
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase tracking-[1px] font-bold text-slate-400 block mb-0.5">Total Views</span>
-                  <span className="text-2xl font-bold text-[#241E1C] font-mono">{stats.totalViews}</span>
-                </div>
-              </div>
+            {/* Stats Dashboard Grid (Client-Facing & RSVP/Likes Summary; Views/Visitors shown in Admin Advanced Analytics above) */}
+            <div className={`grid grid-cols-2 ${isAdmin ? "md:grid-cols-3" : "md:grid-cols-3 lg:grid-cols-5"} gap-4`}>
+              {!isAdmin && (
+                <>
+                  {/* Total Views */}
+                  <div className="bg-white border border-amber-500/10 p-5 rounded-3xl shadow-sm flex items-center gap-4">
+                    <div className="p-3 bg-amber-500/5 text-[#C49B27] rounded-2xl border border-amber-500/10">
+                      <Eye size={20} />
+                    </div>
+                    <div>
+                      <span className="text-[9px] uppercase tracking-[1px] font-bold text-slate-400 block mb-0.5">Total Views</span>
+                      <span className="text-2xl font-bold text-[#241E1C] font-mono">{stats.totalViews}</span>
+                    </div>
+                  </div>
 
-              {/* Unique Visitors */}
-              <div className="bg-white border border-amber-500/10 p-5 rounded-3xl shadow-sm flex items-center gap-4">
-                <div className="p-3 bg-indigo-500/5 text-indigo-500 rounded-2xl border border-indigo-500/10">
-                  <Users size={20} />
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase tracking-[1px] font-bold text-slate-400 block mb-0.5">Unique Visitors</span>
-                  <span className="text-2xl font-bold text-[#241E1C] font-mono">{stats.uniqueVisitors}</span>
-                </div>
-              </div>
+                  {/* Unique Visitors */}
+                  <div className="bg-white border border-amber-500/10 p-5 rounded-3xl shadow-sm flex items-center gap-4">
+                    <div className="p-3 bg-indigo-500/5 text-indigo-500 rounded-2xl border border-indigo-500/10">
+                      <Users size={20} />
+                    </div>
+                    <div>
+                      <span className="text-[9px] uppercase tracking-[1px] font-bold text-slate-400 block mb-0.5">Unique Visitors</span>
+                      <span className="text-2xl font-bold text-[#241E1C] font-mono">{stats.uniqueVisitors}</span>
+                    </div>
+                  </div>
+                </>
+              )}
 
               {/* Total Likes */}
               <div className="bg-white border border-rose-500/15 p-5 rounded-3xl shadow-sm flex items-center gap-4">

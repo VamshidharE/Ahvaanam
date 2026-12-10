@@ -7,6 +7,7 @@ import { categoryExists, getCategoryFields } from "@/lib/categories/utils";
 import { createDefaultConfig } from "@/lib/config/createDefaultConfig";
 import { isAdminUser } from "@/lib/auth/isAdmin";
 import { getInviteLikesCount } from "@/lib/rsvp/parseRsvpDetails";
+import { fetchAllRows, fetchExactViewCountsByInvitation } from "@/lib/analytics/queryHelpers";
 
 interface NormalizedPayload {
   id: string;
@@ -130,13 +131,16 @@ export async function GET() {
     });
 
     if (inviteIds.length > 0) {
-      // 1. Fetch RSVPs
-      const { data: rsvps } = await adminDb
-        .from("rsvps")
-        .select("invitation_id, attending, guest_count")
-        .in("invitation_id", inviteIds);
+      // 1. Fetch RSVPs (paginated beyond 1,000-row PostgREST limit)
+      const { data: rsvps } = await fetchAllRows((from, to) =>
+        adminDb
+          .from("rsvps")
+          .select("invitation_id, attending, guest_count")
+          .in("invitation_id", inviteIds)
+          .range(from, to)
+      );
 
-      (rsvps || []).forEach(r => {
+      rsvps.forEach(r => {
         const id = r.invitation_id;
         if (rsvpStatsMap[id]) {
           if (r.attending) {
@@ -148,29 +152,25 @@ export async function GET() {
         }
       });
 
-      // 2. Fetch Views
-      const { data: views } = await adminDb
-        .from("invitation_views")
-        .select("invitation_id")
-        .in("invitation_id", inviteIds);
-
-      (views || []).forEach(v => {
-        const id = v.invitation_id;
-        if (viewsCountMap[id] !== undefined) {
-          viewsCountMap[id] += 1;
-        }
+      // 2. Fetch exact independent view counts per invitation (no shared 1,000-row cap)
+      const exactCounts = await fetchExactViewCountsByInvitation(adminDb, inviteIds);
+      inviteIds.forEach(id => {
+        viewsCountMap[id] = exactCounts[id] ?? 0;
       });
 
-      // 3. Fetch Feedbacks & Ratings from dedicated table (Admin Only)
+      // 3. Fetch Feedbacks & Ratings from dedicated table (Admin Only, paginated)
       if (isAdmin) {
         try {
-          const { data: fbData } = await adminDb
-            .from("invitation_feedbacks")
-            .select("invitation_id, rating, feedback, guest_name, created_at")
-            .in("invitation_id", inviteIds)
-            .order("created_at", { ascending: false });
+          const { data: fbData } = await fetchAllRows((from, to) =>
+            adminDb
+              .from("invitation_feedbacks")
+              .select("invitation_id, rating, feedback, guest_name, created_at")
+              .in("invitation_id", inviteIds)
+              .order("created_at", { ascending: false })
+              .range(from, to)
+          );
 
-          (fbData || []).forEach(f => {
+          fbData.forEach(f => {
             const id = f.invitation_id;
             if (feedbacksStatsMap[id]) {
               feedbacksStatsMap[id].feedbacks.push({

@@ -13,6 +13,7 @@ import {
 import { SplitRevealText } from "../motion/SplitRevealText";
 import { useBlushBliss } from "../context";
 import { EditableSlot } from "../EditableSlot";
+import { emitAnalyticsInteraction } from "@/lib/analytics/useInvitationTracker";
 
 function getSlippyTiles(lat: number, lng: number, zoom: number) {
   const n = Math.pow(2, zoom);
@@ -274,6 +275,9 @@ export function VenueSection() {
               href={venue.mapsUrl}
               target="_blank"
               rel="noreferrer"
+              onClick={() => {
+                if (!isEditorPreview) emitAnalyticsInteraction("map_click", "venue", { source: "venue_cta" });
+              }}
               className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#B86B77] px-5 py-3.5 font-mono-tech text-[11px] tracking-[0.18em] text-[#FBF5F2] uppercase hover:bg-[#8F4A56] transition-colors"
             >
               <Navigation className="h-4 w-4" />
@@ -293,6 +297,9 @@ export function VenueSection() {
                 href={venue.mapsUrl}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() => {
+                  if (!isEditorPreview) emitAnalyticsInteraction("map_click", "venue", { source: "map_header" });
+                }}
                 className="font-mono-tech text-[10px] tracking-[0.14em] text-[#2D1D24] underline underline-offset-2 hover:text-[#B86B77]"
               >
                 Directions ↗

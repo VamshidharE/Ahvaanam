@@ -7,6 +7,7 @@ import ScrollStack, { ScrollStackItem } from "../motion/ScrollStack";
 import { useBlushBliss } from "../context";
 import { EditableSlot } from "../EditableSlot";
 import type { CeremonyFloraKey } from "../types";
+import { emitAnalyticsInteraction } from "@/lib/analytics/useInvitationTracker";
 
 const FLORA_STYLE: Record<
   CeremonyFloraKey,
@@ -233,6 +234,9 @@ function EventCardBody({
                 href={ev.mapsUrl}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() => {
+                  emitAnalyticsInteraction("map_click", "events", { event: ev.name });
+                }}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-mono-tech text-[10px] tracking-[0.16em] uppercase transition-colors shadow-sm ${style.mapButtonClass}`}
               >
                 <span>Map</span>

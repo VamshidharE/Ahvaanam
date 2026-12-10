@@ -9,6 +9,7 @@ import {
   getInviteLikesCount,
   normalizeRsvpRow,
 } from "@/lib/rsvp/parseRsvpDetails";
+import { fetchAllRows } from "@/lib/analytics/queryHelpers";
 
 export async function GET(
   request: Request,
@@ -49,23 +50,32 @@ export async function GET(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    // 3. Query views database data
-    const { data: viewsData, error: viewsError } = await adminDb
-      .from("invitation_views")
-      .select("visitor_token, viewed_at")
-      .eq("invitation_id", id);
+    // 3. Query views database data (paginated beyond 1,000-row PostgREST limit)
+    const { data: viewsData, error: viewsError } = await fetchAllRows<{
+      visitor_token: string;
+      viewed_at: string;
+    }>((from, to) =>
+      adminDb
+        .from("invitation_views")
+        .select("visitor_token, viewed_at")
+        .eq("invitation_id", id)
+        .range(from, to)
+    );
 
     if (viewsError) {
       console.error("Supabase views select error:", viewsError);
       return NextResponse.json({ error: viewsError.message || "Failed to retrieve views metrics." }, { status: 500 });
     }
 
-    // 4. Query RSVPs database data
-    const { data: rsvpsData, error: rsvpsError } = await adminDb
-      .from("rsvps")
-      .select("guest_name, phone, attending, guest_count, message, created_at")
-      .eq("invitation_id", id)
-      .order("created_at", { ascending: false });
+    // 4. Query RSVPs database data (paginated)
+    const { data: rsvpsData, error: rsvpsError } = await fetchAllRows((from, to) =>
+      adminDb
+        .from("rsvps")
+        .select("guest_name, phone, attending, guest_count, message, created_at")
+        .eq("invitation_id", id)
+        .order("created_at", { ascending: false })
+        .range(from, to)
+    );
 
     if (rsvpsError) {
       console.error("Supabase rsvps select error:", rsvpsError);
