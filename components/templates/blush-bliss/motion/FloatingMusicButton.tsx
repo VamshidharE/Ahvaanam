@@ -27,13 +27,19 @@ export function FloatingMusicButton({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const wasPlayingBeforeHiddenRef = useRef(false);
   const userPausedRef = useRef(false);
-  const musicTrackedRef = useRef(false);
+  const autoPlayTrackedRef = useRef(false);
   const [isPlaying, setIsPlaying] = useState(false);
 
-  const trackMusicPlay = useCallback(() => {
-    if (isEditorPreview || musicTrackedRef.current) return;
-    musicTrackedRef.current = true;
-    emitAnalyticsInteraction("music_play", "hero");
+  const trackAutoPlayOnce = useCallback(() => {
+    if (isEditorPreview || autoPlayTrackedRef.current) return;
+    autoPlayTrackedRef.current = true;
+    emitAnalyticsInteraction("music_play", "hero", { source: "autoplay" });
+  }, [isEditorPreview]);
+
+  const trackManualPlay = useCallback(() => {
+    if (isEditorPreview) return;
+    autoPlayTrackedRef.current = true;
+    emitAnalyticsInteraction("music_play", "hero", { source: "manual_toggle" });
   }, [isEditorPreview]);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [hasInteracted, setHasInteracted] = useState(false);
@@ -95,7 +101,7 @@ export function FloatingMusicButton({
             setIsPlaying(true);
             setAutoplayBlocked(false);
             setHasInteracted(true);
-            trackMusicPlay();
+            trackAutoPlayOnce();
             removeGestureListeners();
           })
           .catch(() => {
@@ -190,7 +196,7 @@ export function FloatingMusicButton({
         await audio.play();
         setIsPlaying(true);
         setAutoplayBlocked(false);
-        trackMusicPlay();
+        trackManualPlay();
       } catch {
         setIsPlaying(false);
         setAutoplayBlocked(true);

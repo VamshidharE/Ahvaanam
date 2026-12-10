@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { createClient } from "@/utils/supabase/server";
 import { getInvitationById, getAdminDb } from "@/lib/db";
 import { slugSchema } from "@/lib/validation";
+import { isAdminUser } from "@/lib/auth/isAdmin";
 import { isSessionEngaged } from "@/lib/analytics/config";
 import { AnalyticsTrackPayload } from "@/lib/analytics/types";
 
@@ -23,6 +25,19 @@ export async function POST(
     // Ignore demo events to prevent polluting real analytics
     if (id.startsWith("demo-") || id === "demo") {
       return NextResponse.json({ success: true, ignored: "demo_analytics" });
+    }
+
+    // Ignore admin visits so analytics sessions/events stay aligned with invitation_views
+    try {
+      const supabaseUserClient = await createClient();
+      const {
+        data: { user },
+      } = await supabaseUserClient.auth.getUser();
+      if (user && isAdminUser(user.email)) {
+        return NextResponse.json({ success: true, ignored: "admin_view" });
+      }
+    } catch {
+      // Proceed if auth check is unavailable (e.g. beacon without cookies)
     }
 
     // 2. Read request body (supports standard JSON & sendBeacon text)

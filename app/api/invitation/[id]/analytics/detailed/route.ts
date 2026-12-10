@@ -79,13 +79,39 @@ export async function GET(
       ),
     ]);
 
-    const sessions = sessionsRes.data || [];
+    const rawSessions = sessionsRes.data || [];
     const events = eventsRes.data || [];
     const views = viewsRes.data || [];
 
     // Authoritative, independent metric definitions (never forced to match)
     const totalViews = views.length;
-    const uniqueVisitors = new Set(views.map((v: any) => v.visitor_token).filter(Boolean)).size;
+    const visitorTokens = new Set(views.map((v: any) => v.visitor_token).filter(Boolean));
+    const uniqueVisitors = visitorTokens.size;
+
+    // Map session_id -> visitor_token when recorded on session_start
+    const sessionVisitorMap = new Map<string, string>();
+    events.forEach((e: any) => {
+      if (e.event_type === "session_start" && e.session_id && e.event_data?.visitor_token) {
+        sessionVisitorMap.set(e.session_id, String(e.event_data.visitor_token));
+      }
+    });
+
+    // Reconcile sessions with valid invitation views so orphaned admin-visit sessions
+    // (where /view ignored the admin visit) do not inflate Unique Sessions above Total Views.
+    const LEGACY_CUTOFF_ISO = "2026-12-10T08:05:00.000Z";
+    const sessions = rawSessions.filter((s: any) => {
+      const sid = s.session_id;
+      if (!sid) return false;
+      const linkedVisitor = sessionVisitorMap.get(sid);
+      if (linkedVisitor) {
+        return visitorTokens.has(linkedVisitor);
+      }
+      if (s.created_at && String(s.created_at) < LEGACY_CUTOFF_ISO) {
+        return visitorTokens.has(sid);
+      }
+      return true;
+    });
+
     const uniqueSessionsCount = sessions.length;
 
     // 5. Compute Overview Metrics from 100% REAL session records

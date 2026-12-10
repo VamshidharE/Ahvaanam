@@ -16,6 +16,27 @@ function getDeviceType(): DeviceType {
   return "desktop";
 }
 
+function getOrCreateVisitorToken(): string {
+  if (typeof window === "undefined") return "anon-visitor";
+  try {
+    let token = window.localStorage.getItem("ahvaanam_visitor_token");
+    if (!token) {
+      token =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+              const r = (Math.random() * 16) | 0;
+              const v = c === "x" ? r : (r & 0x3) | 0x8;
+              return v.toString(16);
+            });
+      window.localStorage.setItem("ahvaanam_visitor_token", token);
+    }
+    return token;
+  } catch {
+    return "anon-visitor";
+  }
+}
+
 function getOrCreateSessionId(clientId: string): string {
   if (typeof window === "undefined") return "anon-session";
   const key = `ahvaanam_session_${clientId}`;
@@ -129,21 +150,29 @@ export function useInvitationTracker(clientId: string) {
   );
 
   useEffect(() => {
-    if (typeof window === "undefined" || !clientId || isInitializedRef.current) return;
+    if (
+      typeof window === "undefined" ||
+      !clientId ||
+      window.location.search.includes("editor=1") ||
+      isInitializedRef.current
+    )
+      return;
     isInitializedRef.current = true;
 
     const sid = getOrCreateSessionId(clientId);
+    const visitorToken = getOrCreateVisitorToken();
     sessionIdRef.current = sid;
     deviceTypeRef.current = getDeviceType();
     startTimeRef.current = Date.now();
 
-    // 1. Send initial session_start immediately
+    // 1. Send initial session_start immediately (linked with visitor_token)
     sendPayload({
       session_id: sid,
       device_type: deviceTypeRef.current,
       event_type: "session_start",
       duration_seconds: 0,
       scroll_depth: 0,
+      event_data: { visitor_token: visitorToken },
     });
 
     // 2. Active visible duration heartbeat

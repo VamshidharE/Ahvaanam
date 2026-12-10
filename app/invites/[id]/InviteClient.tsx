@@ -47,17 +47,18 @@ function InviteContent({ clientId }: { clientId: string }) {
   useInvitationTracker(isEditorPreview ? "" : clientId);
 
   React.useEffect(() => {
-    if (isEditorPreview || loading || !invitationData || hasRecordedRef.current) return;
+    if (
+      isEditorPreview ||
+      loading ||
+      !invitationData ||
+      hasRecordedRef.current ||
+      (typeof window !== "undefined" && window.location.search.includes("editor=1"))
+    )
+      return;
 
-    // Asynchronous view recording (triggered once per browser session)
+    // Asynchronous view recording on every non-editor page load / refresh
     const recordView = async () => {
       try {
-        const sessionKey = `ahvaanam_viewed_${clientId}`;
-        if (typeof window !== "undefined" && sessionStorage.getItem(sessionKey)) {
-          hasRecordedRef.current = true;
-          return;
-        }
-
         hasRecordedRef.current = true;
         let visitorToken = localStorage.getItem("ahvaanam_visitor_token");
         if (!visitorToken) {
@@ -71,10 +72,6 @@ function InviteContent({ clientId }: { clientId: string }) {
             });
           }
           localStorage.setItem("ahvaanam_visitor_token", visitorToken);
-        }
-
-        if (typeof window !== "undefined") {
-          sessionStorage.setItem(sessionKey, "1");
         }
 
         await fetch(`/api/invitation/${clientId}/view`, {
